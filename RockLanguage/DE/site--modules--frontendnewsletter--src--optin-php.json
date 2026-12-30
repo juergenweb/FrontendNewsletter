@@ -1,0 +1,18 @@
+{
+    "file": "site/modules/FrontendNewsletter/src/OptIn.php",
+    "textdomain": "site--modules--frontendnewsletter--src--optin-php",
+    "translations": {
+        "427ad5ca27e6d91e8ebd2eb409d17dbc": {
+            "text": "Datenschutzbestimmungen des Newsletters"
+        },
+        "dbd471640ed07ab098c74289cd57ca1d": {
+            "text": "Ich möchte zusätzlich diese Newsletter erhalten: {lists}."
+        },
+        "fb7be32148b3192645d448192111f4b1": {
+            "text": "Ich möchte zusätzlich den Newsletter erhalten."
+        },
+        "3a8924a353f1fc31a58b97f634a3dd11": {
+            "text": "Die Einwilligung kann ich jederzeit widerrufen."
+        }
+    }
+}

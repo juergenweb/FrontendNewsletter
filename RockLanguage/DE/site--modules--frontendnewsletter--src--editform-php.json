@@ -1,0 +1,30 @@
+{
+    "file": "site/modules/FrontendNewsletter/src/EditForm.php",
+    "textdomain": "site--modules--frontendnewsletter--src--editform-php",
+    "translations": {
+        "c69a98e13eae87bc0ca8735329bf3a5d": {
+            "text": "Anrede"
+        },
+        "20db0bfeecd8fe60533206a2b5e9891a": {
+            "text": "Vorname"
+        },
+        "8d3f5eff9c40ee315d452392bed5309b": {
+            "text": "Nachname"
+        },
+        "ab17a49a179b5c0d61295f7fb2d27cb2": {
+            "text": "Sprache des Newsletters"
+        },
+        "d04ccf61aef8e1107d25b84cf8e37d55": {
+            "text": "Newsletter"
+        },
+        "c9cc8cce247e49bae79f15173ce97354": {
+            "text": "Speichern"
+        },
+        "cc10973ebae83eeb2a4085216a71953a": {
+            "text": "Deine Änderungen wurden gespeichert."
+        },
+        "ccc93a44f7ea4e62a2b799083d0c16fb": {
+            "text": "Deine Änderungen konnten leider nicht gespeichert werden. Bitte versuche es später noch einmal."
+        }
+    }
+}

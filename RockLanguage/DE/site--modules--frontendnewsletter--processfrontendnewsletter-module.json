@@ -1,0 +1,894 @@
+{
+    "file": "site/modules/FrontendNewsletter/ProcessFrontendNewsletter.module",
+    "textdomain": "site--modules--frontendnewsletter--processfrontendnewsletter-module",
+    "translations": {
+        "ffb7e666a70151215b4c55c6268d7d72": {
+            "text": "Newsletter"
+        },
+        "412872813dbc5555c56ed7019330a8c8": {
+            "text": "Newsletter schreiben und die Abonnenten von FrontendNewsletter verwalten. Wird automatisch installiert: Bitte FrontendNewsletter statt dieses Moduls installieren."
+        },
+        "d62fc8ebe5c022a1f24ce951b5c735f1": {
+            "text": "Newsletter schreiben und Abonnenten verwalten (FrontendNewsletter)"
+        },
+        "5e91a5a4a46d23ecdcd8de220104499c": {
+            "text": "%1$s (%2$d aktiv)"
+        },
+        "a504b51c0e8efecb2a6f65702e2284e0": {
+            "text": "Neuer Newsletter"
+        },
+        "8ee134f7867ad1e720a4dcaf5971e93f": {
+            "text": "Es gibt noch keine Newsletter."
+        },
+        "c7892ebbb139886662c6f2fc8c450710": {
+            "text": "Betreff"
+        },
+        "691d1860ec58dd973e803e209697d065": {
+            "text": "Listen"
+        },
+        "ec53a8c4f07baed5d8825072c89799be": {
+            "text": "Status"
+        },
+        "70f378b6efa7eaf15aadfec639ca388e": {
+            "text": "Verlinkte Seite"
+        },
+        "44749712dbec183e983dcd78a7736c41": {
+            "text": "Datum"
+        },
+        "f2a6c498fb90ee345d997f888fce3b18": {
+            "text": "Löschen"
+        },
+        "ad9ff17a34e8d4a69e38fbbb38f5fa5c": {
+            "text": "Den Newsletter \"%s\" löschen? Die noch nicht gesendeten E-Mails werden dann nicht mehr gesendet."
+        },
+        "4a8d87ba48bb561a2704466a432eed62": {
+            "text": "Den Newsletter „%s“ löschen?"
+        },
+        "a52a897f518cfeeb5c21054897ece07e": {
+            "text": "Diesen Newsletter gibt es nicht."
+        },
+        "8617fa3a7d91ef84e5a2e1eff5a3736d": {
+            "text": "Bitte schreibe einen Text."
+        },
+        "b3379c9620b54f15367c76cc3852bafa": {
+            "text": "Der Newsletter wurde gespeichert."
+        },
+        "b2a77807c4ba18fcec0726ec1f6f6727": {
+            "text": "Newsletter bearbeiten"
+        },
+        "a32be088de47359a34c8b0eeb6e47fae": {
+            "text": "Wer mehrere der gewählten Listen abonniert hat, bekommt den Newsletter nur einmal."
+        },
+        "5214e863fcfdc6e20e8481a30021c337": {
+            "text": "Abonnenten, für deren Sprache kein Text vorhanden ist, bekommen den Newsletter in der Standardsprache."
+        },
+        "6c08da4181212ed7c3fd1d03c95eee5e": {
+            "text": "Platzhalter:"
+        },
+        "c6da6f00ae7ebde64e6c44c9c659033b": {
+            "text": "Der Newsletter erhält einen Button, der diese Seite öffnet."
+        },
+        "eadc031153af0957b1791db7bd5fbebe": {
+            "text": "Text des Buttons"
+        },
+        "1cdea67f59ba058ccff67b713d53b3a5": {
+            "text": "Leer lassen, um den Text des Moduls zu verwenden."
+        },
+        "d0bcd38c77602b5db10697502d93c9ec": {
+            "text": "Testmail"
+        },
+        "dc0fa9247bec43ab07d2f0906b8689dd": {
+            "text": "Speichert den Newsletter und sendet ihn mit Beispieldaten an diese Adresse. Die Abonnenten erhalten nichts."
+        },
+        "da17ed0aa144a7e6dce9a01c28498463": {
+            "text": "Empfänger der Testmail"
+        },
+        "4994a8ffeba4ac3140beb89e8d41f174": {
+            "text": "Sprache"
+        },
+        "09f59ea3e2071dffd3f4cb35f516f6a8": {
+            "text": "Speichern und Testmail senden"
+        },
+        "c9cc8cce247e49bae79f15173ce97354": {
+            "text": "Speichern"
+        },
+        "221593037a5835ee4689a1042bffdd1b": {
+            "text": "Bild bearbeiten"
+        },
+        "c20b02acd2035b6303d0b1b30236a151": {
+            "text": "Titel als Betreff übernehmen"
+        },
+        "9e0d438a2b89aba1a380cee97e36ff58": {
+            "text": "Der Titel ist jetzt der Betreff."
+        },
+        "a458be0f08b7e4ff3c0f633c100176c0": {
+            "text": "Einfügen"
+        },
+        "feacd7b27421170373ee9af15db1829b": {
+            "text": "Der Text wurde eingefügt."
+        },
+        "62243cfe08f626880d831699118b8543": {
+            "text": "Bitte wähle einen Text aus."
+        },
+        "8c05ace101dc4f68437c741cc236bcc6": {
+            "text": "Diese Seite hat keine ausgefüllten Textfelder."
+        },
+        "f31b23377b775b1f67053eaa36e365ff": {
+            "text": "(Bild)"
+        },
+        "6c7ed9863dcbf366c3a39b4cb3dc03e0": {
+            "text": "Wird geladen ..."
+        },
+        "a31989d73a68f42b0e625d834de036ff": {
+            "text": "Die Texte konnten nicht geladen werden."
+        },
+        "6be771f12cf7a18180635005d9e19657": {
+            "text": "Bilder aus dieser Seite"
+        },
+        "6f6cb72d544962fa333e2e34ce64f719": {
+            "text": "Größe"
+        },
+        "24e61dc70866cb84d375a6270035c7cf": {
+            "text": "Volle Breite"
+        },
+        "e4bb6352c7fe72c9a240c6a76ec125b2": {
+            "text": "Halbe Breite"
+        },
+        "2660064e68655415da2628c2ae2f7592": {
+            "text": "Klein"
+        },
+        "32ac91faa7cd29b87fc113b1fe1fd8bd": {
+            "text": "Bilder mit dieser Seite verlinken"
+        },
+        "091fc5ac21d900dfd85e24454cf0af18": {
+            "text": "Die Bilder wurden eingefügt."
+        },
+        "d8c169f30696ec0ccd52338f206f83f3": {
+            "text": "Bitte wähle ein Bild aus."
+        },
+        "a895f3c7d991bf198efb3cba56c4858d": {
+            "text": "Die Bilder konnten nicht eingefügt werden."
+        },
+        "c437bb5adb99c55aa0754151c5a61e3d": {
+            "text": "Textbaustein"
+        },
+        "73dab43839603709266176bd2be33d5f": {
+            "text": "Bitte wähle einen Textbaustein aus."
+        },
+        "c145622b47e09e5f0f596262f34dc25b": {
+            "text": "Der Textbaustein wurde eingefügt."
+        },
+        "b90005f182054eecde43b18c555cbb56": {
+            "text": "Der Textbaustein hat in dieser Sprache keinen Text. Der Text der Standardsprache wurde eingefügt."
+        },
+        "b9801f420ddc4692712279ad9dca017e": {
+            "text": "Textbausteine verwalten"
+        },
+        "0f45064808375da5bf2d3b6ee35cf7e1": {
+            "text": "Textbausteine für wiederkehrende Texte anlegen"
+        },
+        "8e8e9114b642a6e42f180a7841b089a5": {
+            "text": "Die Textbausteine konnten nicht geladen werden."
+        },
+        "3c1866716b2ae8cc434c32b2fb66c0ee": {
+            "text": "Bilder mit der verlinkten Seite verlinken"
+        },
+        "1d4b5f49c64d3817059d8e6305850e07": {
+            "text": "%s wird hochgeladen ..."
+        },
+        "22715a3514ef9d9fe6ea593301a60aa5": {
+            "text": "%s ist zu groß."
+        },
+        "0a1107d89e1a1360f0b1f3ac2adf80ce": {
+            "text": "%s konnte nicht hochgeladen werden."
+        },
+        "dda27cf71f5b369e9a0dbb0ff6b64bf5": {
+            "text": "Hochgeladen."
+        },
+        "c7865017d0b7529a5fe76b7a308ee146": {
+            "text": "Texte und Bilder aus dieser Seite übernehmen"
+        },
+        "c7f15f4652385926d66b21c4e1fb9fee": {
+            "text": "Texte und Bilder werden an der Cursorposition eingefügt. Es ist eine Kopie: Du kannst sie hier ändern, die Seite bleibt, wie sie ist."
+        },
+        "aa68bf1241a4bb3d6a113f5c0c771543": {
+            "text": "Eigene Bilder"
+        },
+        "6ba6cfcf3e33a31494ddb9e2d5808c73": {
+            "text": "Bilder, die nicht auf der verlinkten Seite sind. Sie sind öffentlich, sobald sie hochgeladen sind, weil die Mailprogramme sie von der Website laden."
+        },
+        "387c292f524b7fd50bb4c59c817221ea": {
+            "text": "Bilder hierher ziehen oder klicken, um sie auszuwählen"
+        },
+        "57047975269ce58ee8dab94f45b46468": {
+            "text": "Bilder zuschneiden, beschreiben oder löschen"
+        },
+        "b00a7980f07e24a147698c93a5c2056f": {
+            "text": "Newsletter \"%s\" löschen? Seine eigenen Bilder werden mitgelöscht und fehlen dann in den Postfächern der Empfänger."
+        },
+        "ac6b10923102bf7364967703f76af829": {
+            "text": "Die noch nicht versendeten E-Mails werden nicht mehr versendet."
+        },
+        "c712eae80616c21aeb532bca7f526e25": {
+            "text": "Bitte gib eine gültige E-Mail-Adresse für die Testmail ein."
+        },
+        "8d00f98571378c76d2813dc5659762c5": {
+            "text": "Die Testmail wurde an %s gesendet."
+        },
+        "8f91023cf093cddcd79cd877f2f2aef1": {
+            "text": "Die Testmail konnte nicht gesendet werden. Bitte prüfe die E-Mail-Einstellungen der Website."
+        },
+        "31fde7b05ac8952dacf4af8a704074ec": {
+            "text": "Vorschau"
+        },
+        "303536051a01cb426cfda437df7355cc": {
+            "text": "Zuletzt gespeicherter Stand, so wie er im Posteingang ankommt."
+        },
+        "9dffbf69ffba8bc38bc4e01abf4b1675": {
+            "text": "Text"
+        },
+        "ee1851440a6a7a4169d217a454c10895": {
+            "text": "Testmail senden"
+        },
+        "cd398a41e889e7c964b7e15396b51dd0": {
+            "text": "Willkommensmail"
+        },
+        "2fbc1bf27ccad0a7eeb46204778bc30c": {
+            "text": "Die Willkommensmail ist in der Modulkonfiguration ausgeschaltet."
+        },
+        "7e793061dc0abd900f067646cb006e07": {
+            "text": "Der Newsletter wurde gelöscht."
+        },
+        "01c27f52d9e265761265eda4ae0a9fac": {
+            "text": "Der Newsletter konnte nicht gelöscht werden. Halte zuerst den Versand an."
+        },
+        "307894e29317add1d668a48f1dd6c501": {
+            "text": "An die Abonnenten senden"
+        },
+        "3f239134b4babf19c334fe68d97de92b": {
+            "text": "Listen: %s"
+        },
+        "3400ab2978dd659b45163d2251d3c1a2": {
+            "text": "Aktive Abonnenten: %d. Gesendet wird die zuletzt gespeicherte Fassung, sie kann danach nicht mehr geändert werden."
+        },
+        "9f12e1bfb98bb9e5b05b12f758333056": {
+            "text": "Jetzt senden"
+        },
+        "1bc7610f3ebd618f1780c37e59e7ecfb": {
+            "text": "Trotzdem senden?"
+        },
+        "d3766298f4d818cdda9e0440d280e6ea": {
+            "text": "Die zuletzt gespeicherte Fassung an alle aktiven Abonnenten (%d) senden? Gesendete E-Mails können nicht zurückgeholt werden."
+        },
+        "9932023af5317a04c2d89d5452131dd2": {
+            "text": "Trotzdem planen?"
+        },
+        "796b58dcae8548cae0406d470d91aa79": {
+            "text": "Oder später senden:"
+        },
+        "f38cc79bb02380df53eb8d2ced358cc2": {
+            "text": "Versand planen"
+        },
+        "d07ffda3100b6c12c886dd4bb5147c60": {
+            "text": "Zeitzone %1$s, jetzt ist es %2$s. Den Newsletter bekommt, wer zum geplanten Zeitpunkt angemeldet ist."
+        },
+        "6ecb95a0df5e63f307e5e454b5b2e18f": {
+            "text": "Derzeit aktive Abonnenten: %d."
+        },
+        "f6ab83b26a5d126a224d750d50f9d823": {
+            "text": "Der Versand beginnt mit dem ersten Lauf des Cronjobs nach diesem Zeitpunkt."
+        },
+        "1e5e417cccb01ae68d3b01b0c7eef1a1": {
+            "text": "Planung aufheben und bearbeiten"
+        },
+        "902b0d55fddef6f8d651fe1035b7d4bd": {
+            "text": "Fehler"
+        },
+        "0eaadb4fcb48a0a0ed7bc9868be9fbaa": {
+            "text": "Warnung"
+        },
+        "e0aa021e21dddbd6d8cecec71e9cf564": {
+            "text": "OK"
+        },
+        "4c61cbcd674a51f6216a66d9f1131137": {
+            "text": "Die Links konnten nicht geprüft werden."
+        },
+        "cdccdb48d19d07767f06262cb6720b64": {
+            "text": "Die Links werden geprüft, das kann etwas dauern..."
+        },
+        "0c82ecccb61c6175c16c59c1a577da42": {
+            "text": "Links prüfen"
+        },
+        "3da31a895c43958998901e02d2beec8e": {
+            "text": "Links noch einmal prüfen"
+        },
+        "0aec250c0cb1db192266328b84a402a7": {
+            "text": "Prüfung der zuletzt gespeicherten Version"
+        },
+        "406cabb68a6d8f9f7ebbb3c10cd535ef": {
+            "text": "Es gibt %d Hinweis."
+        },
+        "23a61fdb216b255d81b0d49ca1abb8a4": {
+            "text": "Es gibt %d Hinweise."
+        },
+        "d122afc460dae3a31fdbc9da8f815e0f": {
+            "text": "Der Server kann keine Links öffnen: Die PHP-Erweiterung curl fehlt."
+        },
+        "5959cf158e76f7c6f27bff2917ee05b1": {
+            "text": "Empfänger"
+        },
+        "7f8c0283f16925caed8e632086b81b9c": {
+            "text": "Gesendet"
+        },
+        "c3bf447eabe632720a3aa1a7ce401274": {
+            "text": "Offen"
+        },
+        "d7c8c85bf79bbe1b7188497c32c3b0ca": {
+            "text": "Fehlgeschlagen"
+        },
+        "955ae14bdea47695301fcfd86ce179cc": {
+            "text": "Inzwischen abgemeldet"
+        },
+        "c5c00f45f4473927d048ee36ce78fe1b": {
+            "text": "Abgemeldet über diesen Newsletter"
+        },
+        "6825d50f3902e872f787d5b6cf4085c4": {
+            "text": "Gestartet: %s"
+        },
+        "8642f28b39ee8dc59113737dda78590f": {
+            "text": "Abgeschlossen: %s"
+        },
+        "b18ba7639c131d0e60d0385130694dd1": {
+            "text": "Nächstes Paket jetzt senden"
+        },
+        "11a755d598c0c417f9a36758c3da7481": {
+            "text": "Anhalten"
+        },
+        "cb2e917d93f65adfdd4d6c50edcfd39d": {
+            "text": "Versand fortsetzen"
+        },
+        "ecedc113b454d5631babf78cd3da23a6": {
+            "text": "Fehlgeschlagene E-Mails erneut versuchen"
+        },
+        "73a2088932996dd36d2b670302ea3a4b": {
+            "text": "%1$d E-Mails werden alle %2$d Minuten gesendet."
+        },
+        "35c3fe82f87a8efbfe0b67d1d2d8f1ea": {
+            "text": "Das dauert etwa %d Minuten."
+        },
+        "1fd3ace7e922115684f665c6cecb9597": {
+            "text": "Das dauert etwa %d Stunden."
+        },
+        "1d12f52dd2545d792b09d1b513114f93": {
+            "text": "Der Newsletter kann nicht gesendet werden:"
+        },
+        "278ae2432897928effb4dbd370ac8abe": {
+            "text": "Der Versand an %d Abonnent(en) wurde gestartet."
+        },
+        "fbaecd23f35259f873571e737bc6106b": {
+            "text": "Der Versand konnte nicht gestartet werden: Es gibt keine aktiven Abonnenten oder er wurde bereits gestartet."
+        },
+        "8d81650d9e6287d373800053ef38073e": {
+            "text": "Der Newsletter wird am %s gesendet."
+        },
+        "e4ba35d042bf47149c40de77d5c96694": {
+            "text": "Der Newsletter wurde nicht geplant: Bitte wähle einen Zeitpunkt in der Zukunft."
+        },
+        "75e4f1bf738a1bb3ae44874d41282d8b": {
+            "text": "Die Planung wurde aufgehoben. Der Newsletter ist wieder ein Entwurf."
+        },
+        "6bce97fbfd2c7f7e98cd3702b5365869": {
+            "text": "Der Versand hat schon begonnen."
+        },
+        "6c56b99a06f8a6004708d7f168e132d6": {
+            "text": "Gesendete E-Mails: %d"
+        },
+        "b551f6c610c45ec35948915e9875b798": {
+            "text": "Der Versand wurde angehalten."
+        },
+        "dc08329cdfd5da5c1d89d15e40db6c78": {
+            "text": "Der Versand wird fortgesetzt."
+        },
+        "776fabef2a17955ae2fd2da6952bd5e8": {
+            "text": "Erneut eingereihte E-Mails: %d"
+        },
+        "e72813048aadb4f1d2fc9577301d6741": {
+            "text": "Geplant: %s"
+        },
+        "d28765e681104ab5f04366805e294016": {
+            "text": "Wird gesendet: %1$d von %2$d"
+        },
+        "1c598c8eef3945b4284c0fe9c81aea0a": {
+            "text": "Angehalten: %1$d von %2$d"
+        },
+        "c6a8ac4dad8cf9978fd67c0845be74b5": {
+            "text": "Gesendet: %1$d von %2$d"
+        },
+        "f03ab16cd58372c77ba45a3d9a5a1cb9": {
+            "text": "Entwurf"
+        },
+        "39f7a3e2b56e9bfd753ba6325533a127": {
+            "text": "Abonnenten"
+        },
+        "b1c94ca2fbc3e78fc30069c8d0f01680": {
+            "text": "Alle"
+        },
+        "c11aa26fdbff626de4cb293ed19b866a": {
+            "text": "Alle Listen"
+        },
+        "c47062749de08111ce1d0d6518e6016e": {
+            "text": "Abonnent hinzufügen"
+        },
+        "b6d2558281ff3ea35ee73c731f3b8b8a": {
+            "text": "E-Mail-Adresse oder Name"
+        },
+        "13348442cc6a27032d2b4aa28b75a5d3": {
+            "text": "Suchen"
+        },
+        "b357b524e740bc85b9790a0712d84a30": {
+            "text": "E-Mail-Adresse"
+        },
+        "49ee3087348e8d44e1feda1917443987": {
+            "text": "Name"
+        },
+        "4ee29ca12c7d126654bd0e5275de6135": {
+            "text": "Liste"
+        },
+        "38c50b731f70abc42c8baa3e7399b413": {
+            "text": "Seit"
+        },
+        "a1998652b01bdc9e7128734efb804780": {
+            "text": "Löschung"
+        },
+        "68656007b9dd1dab9f6197b2ac0e596f": {
+            "text": "Bestätigungsmail erneut senden"
+        },
+        "83146d7c7a2f23e10cca059a4747409c": {
+            "text": "%1$s aus der Liste „%2$s“ löschen? Das kann nicht rückgängig gemacht werden. Mit der letzten Liste werden auch die Daten der Person gelöscht."
+        },
+        "e5219ed35bdea2166a53c8291e823852": {
+            "text": "%s mit allen Daten löschen? Das kann nicht rückgängig gemacht werden."
+        },
+        "f840c5b0b4d8b0fb6a0ff15db90e3bd3": {
+            "text": "Keine Abonnenten gefunden."
+        },
+        "dd1f775e443ff3b9a89270713580a51b": {
+            "text": "Zurück"
+        },
+        "3a1ed905045e5cf29efec452131f9403": {
+            "text": "Seite %1$d von %2$d"
+        },
+        "10ac3d04253ef7e1ddc73e6091c0cd55": {
+            "text": "Weiter"
+        },
+        "7ddad6ac5ea2917289d0c5dd958b1160": {
+            "text": "Diese Liste als CSV exportieren"
+        },
+        "91a5cd2f72def5b2d3aece6797d6af25": {
+            "text": "Abonnenten aus einer CSV-Datei importieren"
+        },
+        "db4f48a4e1a90f160fcdd52a4be849b6": {
+            "text": "Spalten: email, firstname, lastname, gender. Die Adressen sind sofort aktiv und bekommen keine Bestätigungsmail. Adressen, die es hier schon gibt, werden übersprungen, auch abgemeldete."
+        },
+        "0b27918290ff5323bea1e3b78a9cf04e": {
+            "text": "Datei"
+        },
+        "b09e5facb03533b894e620a81dff644d": {
+            "text": "Höchstens 2 MB."
+        },
+        "1bbdf136f897ea2075a786bd05152095": {
+            "text": "Einwilligung"
+        },
+        "d8f66bbcc8a0bce796794ceb648907d9": {
+            "text": "Alle Personen in der Datei haben dem Erhalt des Newsletters zugestimmt, und ich kann das nachweisen."
+        },
+        "9b553a31c8ccaab7244947778612d684": {
+            "text": "Abgemeldete Adressen werden aus Datenschutzgründen nach %d Tagen gelöscht. Danach kennt das Modul sie nicht mehr. Entferne alle Personen, die sich abgemeldet haben, selbst aus deiner Datei."
+        },
+        "72d6d7a1885885bb55a565fd1070581a": {
+            "text": "Importieren"
+        },
+        "fde1f8feb930a616c987e429f2846437": {
+            "text": "Es wurde nichts importiert: Bitte bestätige, dass die Personen eingewilligt haben."
+        },
+        "a6bbbe7229115421a07ea63212da1c73": {
+            "text": "Es wurde nichts importiert: Bitte wähle eine Liste."
+        },
+        "8acee2a4f8360b117acda4caf3422f37": {
+            "text": "Es wurde nichts importiert: Bitte wähle eine CSV-Datei mit höchstens 2 MB."
+        },
+        "3e2d8a8d84e6b4bb3a3b2bf94b85f0e7": {
+            "text": "Importiert: %1$d, schon vorhanden und übersprungen: %2$d, ungültige Adressen: %3$d."
+        },
+        "f2db9504cd5a01bcb6c310d2003f8db5": {
+            "text": "Der Abonnent wurde gelöscht."
+        },
+        "d5f63897d17c574d7b5b72af2f0a6355": {
+            "text": "Die Bestätigungsmail wurde erneut gesendet."
+        },
+        "5af80a6763a05373697e7a4e353d14b4": {
+            "text": "Die Bestätigungsmail konnte nicht gesendet werden."
+        },
+        "c0481d4cd25dcee88c55753f3a2c8119": {
+            "text": "Bitte bestätige, dass die Person eingewilligt hat, oder sende die Bestätigungsmail."
+        },
+        "33c9e5011823de1d1783ebc653054dc4": {
+            "text": "Die Bestätigungsmail wurde an %s gesendet. Das Abo ist aktiv, sobald die Person es bestätigt."
+        },
+        "532d4426c0297b7bfdbee4442a74dd26": {
+            "text": "%s wurde hinzugefügt und ist aktiv."
+        },
+        "da3040aef9b004f5c17479d60ac72570": {
+            "text": "%s ist in den gewählten Listen schon vorhanden und wurde nicht geändert. Abgemeldete oder nicht bestätigte Adressen brauchen die Bestätigungsmail."
+        },
+        "8ab0303019f58ef000af5b8b1f285543": {
+            "text": "%s ist in den gewählten Listen schon aktiv."
+        },
+        "b36803203dad71604ec510f9a376fae2": {
+            "text": "Die Bestätigungsmail konnte nicht gesendet werden. Bitte prüfe die E-Mail-Einstellungen der Website."
+        },
+        "03bb53e4568226be46895a72b3991927": {
+            "text": "Bitte prüfe die E-Mail-Adresse und die Listen."
+        },
+        "c69a98e13eae87bc0ca8735329bf3a5d": {
+            "text": "Anrede"
+        },
+        "20db0bfeecd8fe60533206a2b5e9891a": {
+            "text": "Vorname"
+        },
+        "8d3f5eff9c40ee315d452392bed5309b": {
+            "text": "Nachname"
+        },
+        "80964a21960a8116a618d0998a6ec033": {
+            "text": "Sprache der E-Mails an diese Person."
+        },
+        "3f1aceb5e875e28bdd4059ee63b4047e": {
+            "text": "Bestätigungsmail senden (empfohlen): Das Abo ist aktiv, sobald die Person den Link angeklickt und bestätigt hat"
+        },
+        "063701c4c0c2bf35abe440a292b9ee55": {
+            "text": "Sofort aktiv, ohne E-Mail"
+        },
+        "85d2c1a86d34d86b5b30f6286e1f13df": {
+            "text": "Nachweis"
+        },
+        "c1ef4305bc3422d5651ab5e7e4519489": {
+            "text": "Die Person hat dem Erhalt des Newsletters zugestimmt, und ich kann das nachweisen."
+        },
+        "c8946803b2bfc7605b66dd92570c8efc": {
+            "text": "Zum Beispiel mit einem unterschriebenen Formular. Das Modul speichert den Nachweis nicht."
+        },
+        "b78a3223503896721cca1303f776159b": {
+            "text": "Titel"
+        },
+        "a96005bf7f6f4b6f39485a58ecf911dc": {
+            "text": "Anmeldeformular"
+        },
+        "4d3d769b812b6faa6b76e1a8abaece2d": {
+            "text": "Aktiv"
+        },
+        "489c75d2cf1f58915989e2de6137127f": {
+            "text": "Nicht bestätigt"
+        },
+        "c0aea4fd10fe659b3e1691eedf343492": {
+            "text": "Standardliste"
+        },
+        "fcf32928038737c4751802aeabc44d43": {
+            "text": "Angeboten"
+        },
+        "e600e817d679ee87ea2ecf42e01ea97f": {
+            "text": "Nicht angeboten"
+        },
+        "f1af9e1f1a3d1785c765c68ea3c90c5a": {
+            "text": "Die Liste „%1$s“ mit %2$d Abo(s) löschen? Personen ohne andere Liste werden mit allen Daten gelöscht. Das kann nicht rückgängig gemacht werden."
+        },
+        "0dfa571878873577ef425b48520618c6": {
+            "text": "Neue Liste"
+        },
+        "c7208734949e07705f2df95fb627929d": {
+            "text": "Sobald das Anmeldeformular mehrere Listen anbietet, wählen Besucher mit Checkboxen aus. Mit einer Liste sieht das Formular aus wie bisher."
+        },
+        "ef5143fa95d7825b0e325e62b49a0e51": {
+            "text": "Diese Liste gibt es nicht."
+        },
+        "2a0ffca0f56a55ff0997bc9efc377790": {
+            "text": "Besucher sehen ihn im Anmeldeformular und in der Bestätigungsmail."
+        },
+        "b5a7adde1af5c87d7fd797b6245c2a39": {
+            "text": "Beschreibung"
+        },
+        "291136e601aed239d3ee62c632b21bbc": {
+            "text": "Steht im Anmeldeformular neben dem Titel, zum Beispiel wie oft der Newsletter kommt."
+        },
+        "3ae9fdbedb4b5f4d9adaa4cf32026233": {
+            "text": "Diese Liste im Anmeldeformular anbieten"
+        },
+        "350aa95659e87419f1d3b8bea2e82e13": {
+            "text": "Sonst kannst nur du Abonnenten hinzufügen, oder ein eigenes Formular:"
+        },
+        "a8c371d973cac849bbd49f8f8182b066": {
+            "text": "Das Anmeldeformular muss mindestens eine Liste anbieten."
+        },
+        "d94e12d067c23bdd34675b6d993fe26d": {
+            "text": "Die Liste wurde gespeichert."
+        },
+        "bba9ecbaf160cc6d9a2dcb23199ef560": {
+            "text": "Liste bearbeiten"
+        },
+        "a8e96bef64042b31b6dad58f9d3e349b": {
+            "text": "Die Liste wurde gelöscht."
+        },
+        "2f0f0a87e6d371851d6b28a830872d58": {
+            "text": "Die Liste konnte nicht gelöscht werden. Ein Newsletter an diese Liste ist noch nicht vollständig versendet, oder es ist die Standardliste oder die letzte Liste des Anmeldeformulars."
+        },
+        "b2accffe28bb4f4b596c9be64a28d281": {
+            "text": "Textbausteine"
+        },
+        "c69267b6087fd6bbc987eb040d326e1d": {
+            "text": "Texte, die du immer wieder brauchst, zum Beispiel eine Grußformel oder Öffnungszeiten. Über dem Editor eines Newsletters wählst du einen Baustein aus und fügst ihn ein. Es ist eine Kopie: Änderst du den Baustein später, bleiben bestehende Newsletter unverändert."
+        },
+        "61cb6bc6751fc6b516847995380fdced": {
+            "text": "Neuer Textbaustein"
+        },
+        "a0dbbf9e8f6b04c5cf218ce256fd2233": {
+            "text": "Es gibt noch keine Textbausteine."
+        },
+        "0b8d92bc19b720bb1065649535463409": {
+            "text": "Übersetzungen"
+        },
+        "3be02a371ddac1f932325bf8caf84af1": {
+            "text": "Textbaustein „%s“ löschen? Newsletter, in die er eingefügt wurde, bleiben unverändert."
+        },
+        "50f74d781ef47dc2e4744be67c6a8a0f": {
+            "text": "Dieser Textbaustein existiert nicht."
+        },
+        "46e4bfc9a862f899f044b407de625c7a": {
+            "text": "Nur für die Auswahl über dem Editor, Abonnenten sehen ihn nicht."
+        },
+        "b5f5bcaa3e2f2affaaee09b262d7e40a": {
+            "text": "Hat eine Sprache keinen Text, wird der Text der Standardsprache eingefügt."
+        },
+        "16ddb7820143059f5ee8efb5442df5b6": {
+            "text": "Die Platzhalter der Newsletter funktionieren auch hier:"
+        },
+        "8e9765568397398ee84260383a068eb1": {
+            "text": "Der Textbaustein wurde gespeichert."
+        },
+        "eb27cf310f761142a483ece41ff9602e": {
+            "text": "Textbaustein bearbeiten"
+        },
+        "92bb547166400398e448a75f9cc30e8b": {
+            "text": "Der Textbaustein wurde gelöscht."
+        },
+        "c33e404a441c6ba9648f88af3c68a1ca": {
+            "text": "Statistik"
+        },
+        "947d8520f04473da621f2718138f3bc6": {
+            "text": "30 Tage"
+        },
+        "ed0c9b5fb2f44a77915d0ce45d0c501c": {
+            "text": "90 Tage"
+        },
+        "e3b2a6d5fe4c268d7f994b6a3bda9811": {
+            "text": "12 Monate"
+        },
+        "c35890fced542f7e539ca68fa7f17d2f": {
+            "text": "Dieses Jahr"
+        },
+        "2b574348a05d0551b3436173cb8b54f5": {
+            "text": "Gesamte Zeit"
+        },
+        "7eb3e69f96f20f3a0df8d2fbd92b43a8": {
+            "text": "Alle Zahlen sind anonym: Das Modul speichert, wie viele Personen sich pro Tag und Liste an- oder abgemeldet haben, aber nicht wer. Sie bleiben erhalten, wenn die Daten der Abonnenten gelöscht werden. Öffnungen und Klicks werden nicht erfasst."
+        },
+        "5f8a20c2268febcda2f30cc1ba67cbf2": {
+            "text": "Aktive Abonnenten"
+        },
+        "4474bf6a09343853d39779387b7f1ba3": {
+            "text": "%1$s seit %2$s"
+        },
+        "010e6d38d8355ad778fb25713fb23a5e": {
+            "text": "Neue Abonnenten"
+        },
+        "97a891ddd78dcafefadb6f4a06734b08": {
+            "text": "%d davon importiert oder von Hand angelegt"
+        },
+        "fdc7aa92ecb714c25019e988c09aeffa": {
+            "text": "Abgemeldet"
+        },
+        "18647ea23bb4e7d099d15a49c51f428b": {
+            "text": "Bestätigungsquote"
+        },
+        "fa1994f3021f65a810fef04d680f6905": {
+            "text": "%1$d von %2$d Anmeldungen bestätigt"
+        },
+        "36a2723e23d5f64af1cc9674efd14894": {
+            "text": "Verschickte E-Mails"
+        },
+        "2579508c964b9add394685fc1cbaab21": {
+            "text": "%1$d fehlgeschlagen (%2$s)"
+        },
+        "2ebc1d2d7a94bfea49c39d17ce9196fa": {
+            "text": "keine fehlgeschlagen"
+        },
+        "d3630c6331aac379287d112677ccf48f": {
+            "text": "Anzahl am Ende jedes Tages."
+        },
+        "a759f248bd370bb0177c78bc1cdd3689": {
+            "text": "Anzahl am Ende jedes Monats."
+        },
+        "571e454cfca65bfd9b97accde4bd6a9c": {
+            "text": "Anmeldungen und Abmeldungen pro Tag"
+        },
+        "5cf1ead35113536669fdad8bc85fb1ae": {
+            "text": "Anmeldungen und Abmeldungen pro Monat"
+        },
+        "a28735af01fbb1e35371cb120985ac47": {
+            "text": "Anmeldungen"
+        },
+        "205bc73c4ab4286a1fb9d4c18322777c": {
+            "text": "Bestätigt"
+        },
+        "5cac52caec8a80701c97531e7cf4117c": {
+            "text": "Importiert oder von Hand angelegt"
+        },
+        "e0aa659bf3e17ba52fce03d6d5554844": {
+            "text": "Eine Bestätigung zählt am Tag des Klicks. Wer sich für mehrere Listen anmeldet, wird pro Liste einmal gezählt."
+        },
+        "c0ece2ab102ca0480b7d8309d0c01d87": {
+            "text": "Eine Bestätigung zählt am Tag des Klicks."
+        },
+        "bf36715cf23bf79b060c833d56a1b539": {
+            "text": "Aktive Abonnenten pro Liste"
+        },
+        "c3b7bdae1061e8f45c8a2d746094c71b": {
+            "text": "Aktueller Stand. Wer mehrere Listen abonniert hat, wird in jeder davon gezählt."
+        },
+        "88183b946cc5f0e8c96b2e66e1c74a7e": {
+            "text": "Unbekannt"
+        },
+        "aff8e7ebded8dba1a2312f55985c6678": {
+            "text": "Aktive Abonnenten pro Sprache"
+        },
+        "9f03ab0353497b4455b357672ec469db": {
+            "text": "Aktueller Stand, Sprache der Anmeldung."
+        },
+        "72cfccbeea3f94f654ab4e78749bc30e": {
+            "text": "Ergebnisse der Newsletter"
+        },
+        "8fb83fef056c32a125ec1ffa93fe087d": {
+            "text": "In diesem Zeitraum wurde kein Newsletter versendet."
+        },
+        "8428552d86c0d262a542a528af490afa": {
+            "text": "Gestartet"
+        },
+        "e02d2ae03de9d493df2b6b2d2813d302": {
+            "text": "Dauer"
+        },
+        "600fd32fc2ec51f016b525aab4475711": {
+            "text": "Abgemeldet: Personen, die den Abmeldelink dieses Newsletters verwendet haben."
+        },
+        "5058f1af8388633f609cadb75a75dc9d": {
+            "text": ","
+        },
+        "ff4f2cb8c009e84bc11e515e7da46448": {
+            "text": "%d Min."
+        },
+        "57d2fbcab2bdff3f209a43122211c905": {
+            "text": "%1$d Std. %2$d Min."
+        },
+        "cdca48ec5dde79b84b395c0c557bb290": {
+            "text": "%d Tage"
+        },
+        "e3bb692611369d787b3e189b229de94e": {
+            "text": "Du darfst keine Datenschutz-Anfragen beantworten."
+        },
+        "9ebf39ebabe51e132641be801079a49f": {
+            "text": "Datenschutz-Anfragen"
+        },
+        "3e48a20cb85c340afdce420bcacdae68": {
+            "text": "Gib die E-Mail-Adresse der Person ein, die Auskunft über ihre Daten oder deren Löschung verlangt. Varianten der Adresse (z. B. mit „+…“ oder Punkten bei Gmail) werden ebenfalls gefunden."
+        },
+        "ab712d76889951d27f18536dc7c1a4fb": {
+            "text": "Neue Suche"
+        },
+        "bbdd8007a268d41cd71cef509f0c230d": {
+            "text": "Suche nach E-Mail-Adresse"
+        },
+        "084d513c7961d3e39ae78241b02bfd4c": {
+            "text": "Suche, Auskunft und Löschung werden im Log des Moduls festgehalten, mit einem Code statt der E-Mail-Adresse: So kannst du nachweisen, dass eine Anfrage erledigt wurde, ohne die Adresse weiter zu speichern."
+        },
+        "8eea62084ca7e541d918e823422bd82e": {
+            "text": "Ergebnis"
+        },
+        "26f58aac8cedf5407714c143406dba12": {
+            "text": "Zu %s sind im Newsletter keine Daten gespeichert (bereits gelöschte Daten sind nicht mehr bekannt)."
+        },
+        "a219ca733fcd5a4a194593cb2b9a4263": {
+            "text": "Antwort als PDF"
+        },
+        "8385664f6dbc041d2fc981d692662b3c": {
+            "text": "Öffnen"
+        },
+        "a1dc26577c7c855676aa27b9d83aa983": {
+            "text": "Die personenbezogenen Daten werden gelöscht; nur die anonyme Zählung bleibt für die Statistik."
+        },
+        "1fc52f8cddc369e0bd8445c5d0de766b": {
+            "text": "Das PDF enthält die Daten oben und den Datenschutzhinweis mit Zwecken, Rechtsgrundlagen, Empfängern, Speicherdauer und Rechten. Die JSON-Datei enthält dieselben Daten maschinenlesbar (Datenübertragbarkeit)."
+        },
+        "2607298669ace2fc910321afeb9f8a84": {
+            "text": "PDF herunterladen"
+        },
+        "11d52919ac14e3903e6a263f4f3b233a": {
+            "text": "JSON herunterladen"
+        },
+        "e465196b49c59ff799fa235e1456839f": {
+            "text": "Per E-Mail an die Person senden"
+        },
+        "ad1692fda11e62761d229470398ebeae": {
+            "text": "Auskunft (Art. 15 DSGVO)"
+        },
+        "0313eb46f321d7de03364f1223453939": {
+            "text": "Wähle die Newsletter, deren Daten gelöscht werden."
+        },
+        "1a26df98d7eaa2872daebcb0d9b4226f": {
+            "text": "Ich habe die Anfrage geprüft: Daten jetzt löschen. Das kann nicht rückgängig gemacht werden."
+        },
+        "75a4fd4ec6aeb66ca9498ba807662097": {
+            "text": "Daten löschen"
+        },
+        "a01d4ce9d3fa13b29108b59cd196cc2a": {
+            "text": "Löschung (Art. 17 DSGVO)"
+        },
+        "16ca4b63d88a7ac5c2077801155a8d84": {
+            "text": "Bitte prüfe die E-Mail, bevor sie verschickt wird."
+        },
+        "5e1cc2be5c28e1e896cf4844c6739107": {
+            "text": "Lies dir den E-Mail-Text unten durch und ändere ihn bei Bedarf. Wenn alles passt, klicke auf „%s“."
+        },
+        "e12167aa0a7698e6ebc92b4ce3909b53": {
+            "text": "An"
+        },
+        "7e2708aeb65763c54052f57ed1a1ec1d": {
+            "text": "Anhänge"
+        },
+        "5a325a36cc850f9ba15b81546bc9e0e4": {
+            "text": "Änderungen gelten nur für diese E-Mail, der Standardtext bleibt unverändert. Die E-Mail wird in der Sprache der Anmeldung verschickt."
+        },
+        "ea4788705e6873b424c65e91c2846b19": {
+            "text": "Abbrechen"
+        },
+        "b5bccda6d3a04e1d8f79846355290435": {
+            "text": "Bitte gib eine gültige E-Mail-Adresse ein."
+        },
+        "6d6266bbb616f6ea62aab23eef68c0d2": {
+            "text": "Bitte gib den Betreff und den Text der E-Mail ein."
+        },
+        "7149655f83d5f6025f1498eba300b817": {
+            "text": "Die E-Mail konnte nicht gesendet werden."
+        },
+        "b8980ee8644e5209a36e53dd87dd2c2b": {
+            "text": "Die Daten wurden an %s gesendet."
+        },
+        "1db0d7f8145d78609645a6d02f33f56b": {
+            "text": "Bitte bestätige das Löschen."
+        },
+        "6191c749cbaaefcdd549ca304c63269a": {
+            "text": "Bitte wähle mindestens einen Newsletter."
+        },
+        "9871f816e76df3013fa2978fd1e065a1": {
+            "text": "Daten gelöscht:"
+        },
+        "14df9ed0cfb7383ef124eda90be5cb62": {
+            "text": "%d Eintrag gelöscht"
+        },
+        "419b91c5684d8c9683562e1966cf1256": {
+            "text": "%d Einträge gelöscht"
+        },
+        "d04ccf61aef8e1107d25b84cf8e37d55": {
+            "text": "Newsletter"
+        },
+        "f4f70727dc34561dfde1a3c529b6205c": {
+            "text": "Einstellungen"
+        }
+    }
+}

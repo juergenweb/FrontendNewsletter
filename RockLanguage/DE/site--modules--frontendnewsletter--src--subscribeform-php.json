@@ -1,0 +1,45 @@
+{
+    "file": "site/modules/FrontendNewsletter/src/SubscribeForm.php",
+    "textdomain": "site--modules--frontendnewsletter--src--subscribeform-php",
+    "translations": {
+        "30e187fc3f4ad4751b36e3d4303370c2": {
+            "text": "Datenschutzbestimmungen des Newsletters"
+        },
+        "76d81111f2e85c45c737380b7d70af21": {
+            "text": "Ich akzeptiere die %s"
+        },
+        "d69c611df91d6dc443a7d78df8b7c577": {
+            "text": "Bitte akzeptiere die Datenschutzbestimmungen des Newsletters."
+        },
+        "b2f783483039a3df1d8c356a7e2d1ee3": {
+            "text": "Ich akzeptiere die allgemeine Datenschutzerklärung"
+        },
+        "b26917587d98330d93f87808fc9d7267": {
+            "text": "Anmelden"
+        },
+        "a2eef29af0fc73e6ea0f0d1302793bc9": {
+            "text": "Danke! Falls diese Adresse noch nicht angemeldet ist, erhältst du gleich eine E-Mail. Bitte bestätige deine Anmeldung mit dem Link darin."
+        },
+        "c69a98e13eae87bc0ca8735329bf3a5d": {
+            "text": "Anrede"
+        },
+        "992eda0d64a430fa5c7925d23ef9d0a3": {
+            "text": "Bitte wählen"
+        },
+        "20db0bfeecd8fe60533206a2b5e9891a": {
+            "text": "Vorname"
+        },
+        "8d3f5eff9c40ee315d452392bed5309b": {
+            "text": "Nachname"
+        },
+        "d04ccf61aef8e1107d25b84cf8e37d55": {
+            "text": "Newsletter"
+        },
+        "6191c749cbaaefcdd549ca304c63269a": {
+            "text": "Bitte wähle mindestens einen Newsletter."
+        },
+        "7caf7b9baabab6204f8ad869eb128fbb": {
+            "text": "Deine Anmeldung konnte leider nicht verarbeitet werden. Bitte versuche es später noch einmal."
+        }
+    }
+}

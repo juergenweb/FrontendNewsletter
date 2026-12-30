@@ -1,0 +1,3764 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ProcessWire;
+
+/*
+ * FrontendNewsletter module for ProcessWire
+ * Newsletter subscriptions with double opt-in and unsubscribe link.
+ * Based on FrontendForms.
+ *
+ * Created by Jürgen K.
+ * https://github.com/juergenweb
+ * File name: FrontendNewsletter.module
+ * Created: 29.12.2026
+ */
+
+use FrontendNewsletter\EmailImage;
+use FrontendNewsletter\EmailTemplate;
+use FrontendNewsletter\EditForm;
+use FrontendNewsletter\LinkChecker;
+use FrontendNewsletter\LinkForm;
+use FrontendNewsletter\NewsletterCheck;
+use FrontendNewsletter\NewsletterRepository;
+use FrontendNewsletter\OptIn;
+use FrontendNewsletter\OwnImages;
+use FrontendNewsletter\PageTexts;
+use FrontendNewsletter\PrivacyNotice;
+use FrontendNewsletter\PrivacyReport;
+use FrontendNewsletter\QueueRepository;
+use FrontendNewsletter\Rules;
+use FrontendNewsletter\SnippetRepository;
+use FrontendNewsletter\Statistics;
+use FrontendNewsletter\SubscribeForm;
+use FrontendNewsletter\SubscriberRepository;
+
+require_once __DIR__ . '/src/Rules.php';
+require_once __DIR__ . '/src/EmailImage.php';
+require_once __DIR__ . '/src/EmailTemplate.php';
+require_once __DIR__ . '/src/LinkChecker.php';
+require_once __DIR__ . '/src/NewsletterCheck.php';
+require_once __DIR__ . '/src/OwnImages.php';
+require_once __DIR__ . '/src/PageTexts.php';
+require_once __DIR__ . '/src/PrivacyNotice.php';
+require_once __DIR__ . '/src/NewsletterRepository.php';
+require_once __DIR__ . '/src/QueueRepository.php';
+require_once __DIR__ . '/src/SubscriberRepository.php';
+require_once __DIR__ . '/src/SnippetRepository.php';
+require_once __DIR__ . '/src/Statistics.php';
+
+class FrontendNewsletter extends WireData implements Module, ConfigurableModule
+{
+    public const SCHEMA_VERSION = 15; // raise when tables or modules are added: ready() then runs the update once
+    public const PROCESS = 'ProcessFrontendNewsletter'; // the admin module
+    public const PERMISSION = 'frontend-newsletter';
+    public const PRIVACY_PERMISSION = 'fnl-privacy'; // answer data protection requests in the admin (besides the superusers)
+    public const CONFIRM_PARAM = 'fnl_confirm'; // GET parameter with the token of the confirmation link
+    public const UNSUBSCRIBE_PARAM = 'fnl_unsubscribe'; // GET parameter with the token of the unsubscribe link
+    public const LISTS_PARAM = 'fnl_lists'; // GET parameter of the unsubscribe link: lists of the newsletter, e.g. 1-3
+    public const NEWSLETTER_PARAM = 'fnl_newsletter'; // GET parameter of the unsubscribe link: newsletter that contained it
+    public const VIEW_PARAM = 'fnl_view'; // GET parameter with the token of the link "View in browser"
+    public const EDIT_PARAM = 'fnl_edit'; // GET parameter with the token of the link "Change your data"
+    public const LINK_ANCHOR = '#fnl-link'; // the links of the emails jump to the box with the form
+    public const SAMPLE_TOKEN = '0'; // instead of a token in test emails and previews: belongs to nobody
+    public const PRIVACY_PARAM = 'fnl_privacy'; // GET parameter of the link to the privacy notice (without JavaScript)
+    public const CRON_PARAM = 'fnl_cron'; // GET parameter of the webcron URL
+    public const CACHE_HEARTBEAT = 'FrontendNewsletter-cron'; // last run of the real cron job
+    public const CACHE_LAST_BATCH = 'FrontendNewsletter-batch';
+    public const CACHE_LAST_CLEANUP = 'FrontendNewsletter-cleanup';
+    public const CACHE_LAST_COUNT = 'FrontendNewsletter-count'; // day on which the active subscribers were counted
+    public const MAX_BATCH_SIZE = 500;
+    public const MAX_BATCH_PAUSE = 5000; // milliseconds
+    public const LOG = 'frontendnewsletter';
+    public const MAX_DELETE_DAYS = 365; // only active subscribers are stored permanently: the periods cannot be switched off
+    public const RESEND_SECONDS = 300; // a new confirmation email to the same address only after 5 minutes
+
+    public const RESULT_SENT = 'sent'; // confirmation email sent
+    public const RESULT_ADDED = 'added'; // active at once
+    public const RESULT_EXISTS = 'exists'; // nothing to do
+    public const RESULT_INVALID = 'invalid'; // address or list
+    public const RESULT_FAILED = 'failed'; // the email could not be sent
+
+    protected ?SubscriberRepository $subscribers = null;
+    protected ?NewsletterRepository $newsletters = null;
+    protected ?OwnImages $ownImages = null;
+    /** @var EmailTemplate[] name => template */
+    protected array $emailTemplates = [];
+    protected ?QueueRepository $queue = null;
+    protected ?SnippetRepository $snippets = null;
+    protected ?Statistics $statistics = null;
+    protected ?\FrontendForms\Form $mailForm = null;
+    protected bool $linkRendered = false; // the content of a confirmation or unsubscribe link is already on the page
+    protected bool $dialogRendered = false; // the dialog with the privacy notice is output only once per page
+    protected int $formCount = 0; // registration forms on the current page
+
+    /**
+     * Translations come entity encoded from ProcessWire as soon as a translation exists. This module escapes
+     * every text itself where it is output, so it works with plain text.
+     * @param string $text
+     * @return string
+     */
+    public function _($text)
+    {
+        return Rules::plainText((string)parent::_($text));
+    }
+
+    /**
+     * Default values of the module configuration
+     * @return array
+     */
+    public static function getDefaultConfig(): array
+    {
+        return [
+            'senderEmail' => '', // empty: $config->adminEmail or noreply@host
+            'senderName' => '',
+            'replyTo' => '', // empty: replies go to the sender
+            'emailTemplate' => 'inherit', // email template of FrontendForms
+            'buttonColor' => '', // hex color of the button, empty: the look of the button in the email template
+            'nameFields' => '', // first and last name in the form: '' (no), optional or required
+            'askGender' => '', // salutation in the form: '' (no), optional or required
+            'salutations' => '', // selection of the salutation, one per line, empty: Ms, Mr
+            'notSpecified' => '', // option without a salutation, empty: Not specified
+            'userGenderField' => '', // fields of the user template: fill in the form for logged-in users
+            'userFirstnameField' => '',
+            'userLastnameField' => '',
+            'newsletterPage' => 0, // page the links in the emails lead to (0: the home page)
+            'pendingDays' => 14, // registrations that are not confirmed are deleted after this many days
+            'unsubscribedDays' => 30, // ended subscriptions are deleted after this many days
+            'confirmSubject' => '', // own texts of the confirmation email, empty: the texts of the module
+            'confirmBody' => '',
+            'welcomeMail' => 0, // email to new subscribers after they have confirmed
+            'welcomeSubject' => '', // own texts of the welcome email, empty: the texts of the module
+            'welcomeBody' => '', // HTML
+            'operator' => '', // name and address for the privacy notice, empty: value of FrontendForms, see getPrivacyContact()
+            'privacyTemplate' => '', // own privacy notice (HTML with placeholders), empty: the sample text
+            'privacyNoticePage' => 0, // page with an own privacy notice instead of the generated one
+            'privacyOfficer' => '', // data protection officer, empty: value of FrontendForms
+            'authority' => '', // competent data protection authority, empty: value of FrontendForms
+            'serverLogDays' => 0, // days after which the hoster deletes the server logs (0 = no number in the notice)
+            'browserLink' => 'top', // link "View in browser": top, bottom or '' (only with the placeholder)
+            'selfService' => 1, // personal link in every newsletter: subscribers change their data and lists themselves
+            'batchSize' => 10, // newsletter emails per batch
+            'batchInterval' => 15, // minutes between two batches
+            'batchPause' => 200, // milliseconds between two emails of a batch
+            'cronKey' => '', // secret part of the webcron URL, created when it is needed
+            'schemaVersion' => 0, // version of the tables that the update steps last created
+            'secretKey' => '', // signs the unsubscribe links, created on install
+        ];
+    }
+
+    public function __construct()
+    {
+        parent::__construct();
+        foreach (self::getDefaultConfig() as $key => $value) {
+            $this->set($key, $value);
+        }
+    }
+
+    public static function getModuleInfo(): array
+    {
+        return [
+            'title' => 'FrontendNewsletter',
+            'summary' => __('Newsletter subscriptions with double opt-in, based on FrontendForms.', __FILE__),
+            'author' => 'Jürgen Kern',
+            'href' => 'https://github.com/juergenweb/FrontendNewsletter',
+            'version' => '1.0.0',
+            'icon' => 'newspaper-o',
+            'singular' => true,
+            'autoload' => true,
+            'requires' => ['FrontendForms>=3.2.0', 'LazyCron', 'PHP>=8.1.0', 'ProcessWire>=3.0.200'],
+            'installs' => [self::PROCESS],
+        ];
+    }
+
+    public function init(): void
+    {
+        $this->addHook('LazyCron::everyMinute', $this, 'hookLazyCron');
+    }
+
+    public function ready(): void
+    {
+        // ___upgrade() is only called when ProcessWire notices the new version: a safety net for the admin
+        if ((int)$this->get('schemaVersion') < self::SCHEMA_VERSION && $this->wire('page')?->template?->name === 'admin' && $this->wire('user')->isSuperuser()) {
+            $this->___upgrade(0, self::getModuleInfo()['version']);
+        }
+        $this->addHookAfter('Page::editable', $this, 'hookImagesEditable');
+        $this->useOriginalImage();
+        $this->handleWebcron();
+        if ($this->getLinkToken(self::CONFIRM_PARAM) === '' && $this->getLinkToken(self::UNSUBSCRIBE_PARAM) === '' && $this->getLinkToken(self::VIEW_PARAM) === ''
+            && $this->getLinkToken(self::EDIT_PARAM) === '' && !$this->isPrivacyRequest()) {
+            return;
+        }
+        $page = $this->wire('page');
+        if (!$page || !$page->template || $page->template->name === 'admin') {
+            return;
+        }
+        $this->handleOneClickUnsubscribe();
+        // personal links: never from a cache and not indexed by search engines
+        $page->template->cache_time = 0; // only for this request, not saved
+        if (!headers_sent()) {
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('X-Robots-Tag: noindex');
+            header('Referrer-Policy: same-origin'); // the token is not passed on to other sites
+        }
+        $this->handleBrowserView();
+        // before FrontendForms adds its CSS and JavaScript (priority 999)
+        $this->addHookAfter('Page::render', $this, 'hookStandalonePage', ['priority' => 50]);
+    }
+
+    /**
+     * Image dialog of ProcessWire: open the original instead of the copy that this module has created for the newsletter.
+     * The original has more pixels to crop. ProcessWire cannot edit WebP images: they get a large copy as JPG or PNG,
+     * which belongs to the images of the page only during this request.
+     */
+    protected function useOriginalImage(): void
+    {
+        $input = $this->wire('input');
+        if ((string)$this->wire('page')?->process !== 'ProcessPageEditImageSelect' || !is_string($input->get('file'))) {
+            return;
+        }
+        $file = preg_replace('/^\d+,/', '', $input->get('file')); // sometimes with the id of the page
+        [$original, $opened] = EmailImage::original($file);
+        $page = $original !== '' ? $this->wire('pages')->get((int)$input->get('id')) : null;
+        foreach ($page && $page->id ? $this->findPageImages($page) : [] as [, $images]) {
+            foreach ($images as $image) {
+                if ($image->basename() !== $original || (int)$image->page->id !== (int)$page->id) { // items of repeaters have own files
+                    continue;
+                }
+                if ($image->ext() === 'webp') {
+                    $name = $image->basename(false) . '-fnl-webp';
+                    $copy = EmailImage::convert($image->filename(), $image->pagefiles->path() . $name, EmailImage::EDIT_WIDTH);
+                    if ($copy === '') {
+                        return;
+                    }
+                    $editable = $this->wire(new Pageimage($image->pagefiles, $image->pagefiles->path() . $copy));
+                    $editable->description = $image->description;
+                    $image->pagefiles->add($editable);
+                    $original = $copy;
+                }
+                if (!$opened) { // otherwise it is a crop or a size that the dialog has created itself
+                    $input->get->set('file', $original);
+                }
+                return;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ output on the frontend
+
+    /**
+     * The registration form. If the page was opened with a link of an email: the button to confirm or to unsubscribe.
+     * @param int|int[] $listIds 0: all lists that are offered in the form. With several lists visitors choose with checkboxes.
+     * @return string
+     */
+    public function ___render(int|array $listIds = 0): string
+    {
+        $link = $this->renderLink();
+        if ($link !== '') {
+            return $link;
+        }
+        require_once __DIR__ . '/src/SubscribeForm.php';
+        $this->formCount++;
+        $id = 'fnl-subscribe' . ($this->formCount > 1 ? '-' . $this->formCount : ''); // e.g. in the content and in the footer
+        $listIds = array_map('intval', array_filter((array)$listIds))
+            ?: array_keys(array_filter($this->getLists(), fn(array $list): bool => $list['public'])) ?: [$this->subscribers()->defaultListId()];
+        $form = (new SubscribeForm($this, $listIds, $id))->render();
+        return '<div class="fnl-subscribe">' . $form . '</div>' . $this->renderPrivacyDialog();
+    }
+
+    /**
+     * Content of the page of a confirmation or unsubscribe link, once per page
+     * @return string '' if the page was not opened with such a link
+     */
+    protected function renderLink(): string
+    {
+        $confirm = $this->getLinkToken(self::CONFIRM_PARAM);
+        $unsubscribe = $this->getLinkToken(self::UNSUBSCRIBE_PARAM);
+        $view = $this->getLinkToken(self::VIEW_PARAM);
+        $edit = $this->getLinkToken(self::EDIT_PARAM);
+        if ($this->linkRendered || ($confirm === '' && $unsubscribe === '' && $view === '' && $edit === '' && !$this->isPrivacyRequest())) {
+            return '';
+        }
+        $this->linkRendered = true;
+        if ($view !== '') { // otherwise handleBrowserView() has already answered
+            return $this->linkBox($this->_('Newsletter'), $this->_('This newsletter is no longer available, or the link is not complete.'));
+        }
+        if ($confirm === '' && $unsubscribe === '') {
+            return $edit !== '' ? $this->renderEditForm($edit) : '<div class="fnl-link" id="' . substr(self::LINK_ANCHOR, 1) . '" style="scroll-margin-top:90px"><h2>'
+                . $this->wire('sanitizer')->entities($this->_('Privacy notice')) . '</h2>' . $this->renderPrivacyNotice() . '</div>';
+        }
+        require_once __DIR__ . '/src/LinkForm.php';
+
+        if ($confirm !== '') {
+            $hash = Rules::hashToken($confirm);
+            $title = $this->_('Confirm your subscription');
+            $subscription = $this->subscribers()->findByHash($hash);
+            if (!$subscription) {
+                return $this->linkBox($title, $this->_('This link is no longer valid. Either your subscription is already confirmed or the link has expired. In that case please subscribe again.'));
+            }
+            $text = $this->hasSeveralLists()
+                ? sprintf($this->_('Please confirm that you want to receive these newsletters at %1$s: %2$s'), $subscription['email'], $this->getListTitles($this->subscribers()->listsOfHash($hash)))
+                : sprintf($this->_('Please confirm that you want to receive the newsletter at %s.'), $subscription['email']);
+            return $this->linkBox($title, $text,
+                new LinkForm('fnl-confirm', $this->linkUrl(self::CONFIRM_PARAM, $confirm) . self::LINK_ANCHOR, $this->_('Confirm subscription'),
+                    $this->_('Thank you! Your subscription is confirmed.'),
+                    $this->_('This link has already been used.'),
+                    fn(): bool => $this->confirmSubscription($hash)));
+        }
+
+        $title = $this->_('Unsubscribe from the newsletter');
+        if ($unsubscribe === self::SAMPLE_TOKEN) {
+            return $this->linkBox($title, $this->_('This is a sample link from a test email or a preview. In a sent newsletter, subscribers can unsubscribe here.'));
+        }
+        $subscription = $this->findByUnsubscribeToken($unsubscribe);
+        if (!$subscription) {
+            return $this->linkBox($title, $this->_('There is no subscription for this link. Either it is not complete or you have already unsubscribed and your data has been deleted.'));
+        }
+        $subscriptions = $this->subscribers()->subscriptionsOf((int)$subscription['subscriber_id']);
+        if (!$subscriptions) {
+            return $this->linkBox($title, $this->_('You have already unsubscribed from the newsletter.'));
+        }
+        $url = $this->linkUrl(self::UNSUBSCRIBE_PARAM, $unsubscribe) . $this->listsParam($this->getLinkLists()) . $this->newsletterParam($this->getLinkNewsletter()) . self::LINK_ANCHOR;
+        $linked = $this->linkedSubscriptions($subscription, $subscriptions);
+        $editUrl = $this->subscribers()->subscriptionsOf((int)$subscription['subscriber_id'], true) ? $this->getEditUrl((int)$subscription['id'], $this->getLinkNewsletter()) : '';
+        $footer = $editUrl !== '' ? $this->linkParagraph($editUrl, $this->_('Change your data instead of unsubscribing')) : '';
+        if (count($subscriptions) > 1 || !$linked) { // several newsletters, or only others than the one of the link
+            $options = array_intersect_key(array_column($this->getLists(), 'title', 'id'), $subscriptions);
+            return $this->linkBox($title, sprintf($this->_('Which newsletters do you no longer want to receive at %s?'), $subscription['email']),
+                new LinkForm('fnl-unsubscribe', $url, $this->_('Unsubscribe'), $this->_('You have been unsubscribed from the chosen newsletters.'),
+                    $this->_('You have already unsubscribed from the newsletter.'),
+                    fn(array $chosen): bool => $this->unsubscribeAll(array_intersect_key($subscriptions, array_flip($chosen))), $options, array_keys($linked)), $footer);
+        }
+        return $this->linkBox($title, sprintf($this->_('Do you no longer want to receive the newsletter at %s?'), $subscription['email']),
+            new LinkForm('fnl-unsubscribe', $url, $this->_('Unsubscribe'),
+                $this->_('You have been unsubscribed. You will not receive any more newsletters.'),
+                $this->_('You have already unsubscribed from the newsletter.'),
+                fn(): bool => $this->unsubscribeAll($linked)), $footer);
+    }
+
+    /**
+     * Content of the page of the personal link with which subscribers change their data
+     * @param string $token
+     * @return string
+     */
+    protected function renderEditForm(string $token): string
+    {
+        require_once __DIR__ . '/src/SubscribeForm.php';
+        require_once __DIR__ . '/src/EditForm.php';
+        $title = $this->_('Change your data');
+        if ($token === self::SAMPLE_TOKEN) {
+            return $this->linkBox($title, $this->_('This is a sample link from a test email or a preview. In a sent newsletter, subscribers can change their data here.'));
+        }
+        $subscription = $this->get('selfService') ? $this->findByToken($token, Rules::isEditToken(...)) : null;
+        $active = $subscription ? array_keys($this->subscribers()->subscriptionsOf((int)$subscription['subscriber_id'], true)) : [];
+        if (!$active) {
+            $this->logEditLink($token);
+            return $this->linkBox($title, match (true) {
+                !$this->get('selfService') => $this->_('Changing your data with this link is no longer offered. Please contact us.'),
+                $subscription !== null => $this->_('You are not subscribed to the newsletter at the moment, so there is no data to change. You can subscribe again at any time.'),
+                default => $this->_('This link does not belong to any subscription. Either it is not complete, or the subscription has been deleted. If you have subscribed again since then, please use the link in the latest newsletter.'),
+            });
+        }
+        $lists = array_keys(array_filter($this->getLists(), fn(array $list): bool => $list['public'] || in_array((int)$list['id'], $active, true)));
+        $form = new EditForm($this, $subscription, $lists, $active, $this->linkUrl(self::EDIT_PARAM, $token) . $this->newsletterParam($this->getLinkNewsletter()) . self::LINK_ANCHOR);
+        $footer = $this->linkParagraph($this->getUnsubscribeUrl((int)$subscription['id'], $active, $this->getLinkNewsletter()), $this->_('Unsubscribe from the newsletter'));
+        $email = $this->_('The email address cannot be changed here, because a new address has to be confirmed first. Please unsubscribe and subscribe again with the new address.');
+        if (!$form->getChangeable()) {
+            return $this->linkBox($title, sprintf($this->_('You receive the newsletter at %s. No other data is stored that you could change.'), $subscription['email']) . "\n\n" . $email, null, $footer);
+        }
+        $text = sprintf($this->_('This data is stored for %s.'), $subscription['email'])
+            . "\n\n" . sprintf($this->_('You can change: %s.'), implode(', ', $form->getChangeable()))
+            . (count($lists) > 1 ? ' ' . $this->_('At least one newsletter has to stay selected.') : '');
+        return $this->linkBox($title, $text . "\n\n" . $email, $form, $footer);
+    }
+
+    /**
+     * Why does a link "Change your data" not work? Without personal data and only for complete tokens.
+     * @param string $token
+     */
+    protected function logEditLink(string $token): void
+    {
+        $id = Rules::subscriptionIdOfToken($token);
+        if (!$id) {
+            return;
+        }
+        $subscription = $this->subscribers()->find($id);
+        $this->wire('log')->save(self::LOG, sprintf('Link "Change your data" of subscription %d: %s', $id, match (true) {
+            !$this->get('selfService') => 'switched off in the module configuration.',
+            !$subscription => 'the subscription does not exist (deleted).',
+            !Rules::isEditToken($token, $id, (string)$subscription['email'], $this->getSecretKey()) => 'the signature does not fit (other email address, module installed again or changed link).',
+            default => sprintf('no active subscription (status: %s).', $subscription['status']),
+        }));
+    }
+
+    /**
+     * Save the data that subscribers have changed themselves
+     * @param int $subscriberId
+     * @param array $data firstname, lastname, gender and language_id: only those that change
+     * @param int[]|null $listIds all lists they want to receive from now on, null: no change. Lists that are missing are
+     *                            unsubscribed, new ones are active at once: the address is already confirmed.
+     * @return bool false without an active subscription or without any list
+     */
+    public function ___updateSubscriber(int $subscriberId, array $data, ?array $listIds = null): bool
+    {
+        $active = $this->subscribers()->subscriptionsOf($subscriberId, true);
+        if (!$active || ($listIds !== null && (!$listIds || array_diff($listIds, array_keys($this->subscribers()->lists()))))) {
+            return false;
+        }
+        if (isset($data['gender'])) {
+            $current = (string)$this->subscribers()->find(reset($active))['gender'];
+            $data['gender'] = $data['gender'] === $current ? $current : $this->getGenderKey((string)$data['gender']); // a stored one may not be offered any more
+        }
+        if (isset($data['language_id']) && !isset($this->getLanguageTitles()[(int)$data['language_id']])) {
+            unset($data['language_id']);
+        }
+        if ($listIds !== null) { // first the new ones: without an active subscription the name would be deleted
+            foreach (array_diff($listIds, array_keys($active)) as $listId) {
+                $this->subscribers()->activateList($subscriberId, (int)$listId);
+            }
+            $this->unsubscribeAll(array_diff_key($active, array_flip($listIds)));
+        }
+        $this->subscribers()->update($subscriberId, $data);
+        return true;
+    }
+
+    /**
+     * @return array id => title of the languages of the website, the default one first. Empty without language support.
+     */
+    public function getLanguageTitles(): array
+    {
+        $titles = [];
+        foreach ($this->wire('languages') ?: [] as $language) {
+            $title = [(int)$language->id => Rules::plainText((string)$language->get('title|name'))];
+            $titles = $language->isDefault() ? $title + $titles : $titles + $title;
+        }
+        return $titles;
+    }
+
+    protected function linkParagraph(string $url, string $text): string
+    {
+        $sanitizer = $this->wire('sanitizer');
+        return '<p class="fnl-link__more"><a href="' . $sanitizer->entities($url) . '">' . $sanitizer->entities($text) . '</a></p>';
+    }
+
+    /**
+     * The lists in the address of an unsubscribe link. They only say which of the own subscriptions are preselected.
+     * @return int[]
+     */
+    protected function getLinkLists(): array
+    {
+        $lists = $_GET[self::LISTS_PARAM] ?? '';
+        return is_string($lists) && preg_match('/^\d{1,9}(-\d{1,9}){0,99}$/D', $lists) ? array_map('intval', explode('-', $lists)) : [];
+    }
+
+    /**
+     * @param int[] $listIds
+     * @return string end of an unsubscribe URL, '' for one list: the token already stands for it
+     */
+    protected function listsParam(array $listIds): string
+    {
+        return count($listIds) > 1 ? '&' . self::LISTS_PARAM . '=' . implode('-', $listIds) : '';
+    }
+
+    /**
+     * Subscriptions of the newsletter that contained the link
+     * @param array $subscription the one of the token
+     * @param array $subscriptions all of the subscriber, id of the list => id of the subscription
+     * @return array
+     */
+    protected function linkedSubscriptions(array $subscription, array $subscriptions): array
+    {
+        return array_intersect_key($subscriptions, array_flip(array_merge([(int)$subscription['list_id']], $this->getLinkLists())));
+    }
+
+    /**
+     * @param int[] $subscriptionIds
+     * @return bool false if all of them had already ended
+     */
+    protected function unsubscribeAll(array $subscriptionIds): bool
+    {
+        $ended = (bool)array_filter(array_map(fn(int $id): bool => $this->unsubscribe($id), $subscriptionIds));
+        if ($ended && $this->getLinkNewsletter()) {
+            try {
+                $this->newsletters()->countUnsubscribed($this->getLinkNewsletter()); // only a number
+            } catch (\Exception $e) { // e.g. new files, but the tables are not updated yet
+                $this->wire('log')->save(self::LOG, $e->getMessage());
+            }
+        }
+        return $ended;
+    }
+
+    /**
+     * @return int id of the newsletter that contained the link, 0: unknown. Only used for the statistics.
+     */
+    protected function getLinkNewsletter(): int
+    {
+        $id = $_GET[self::NEWSLETTER_PARAM] ?? '';
+        return is_string($id) && preg_match('/^\d{1,9}$/D', $id) ? (int)$id : 0;
+    }
+
+    protected function newsletterParam(int $newsletterId): string
+    {
+        return $newsletterId ? '&' . self::NEWSLETTER_PARAM . '=' . $newsletterId : '';
+    }
+
+    /**
+     * @param string $title plain text
+     * @param string $text plain text, an empty line starts a new paragraph. Not shown any more after the button was clicked successfully
+     * @param LinkForm|EditForm|null $form
+     * @param string $footer HTML below the form, also not shown any more afterwards
+     * @return string
+     */
+    protected function linkBox(string $title, string $text, LinkForm|EditForm|null $form = null, string $footer = ''): string
+    {
+        $sanitizer = $this->wire('sanitizer');
+        $button = $form ? $form->render() : '';
+        $done = $form && $form->isDone();
+        $text = $done ? '' : '<p>' . str_replace("\n\n", '</p><p>', $sanitizer->entities($text)) . '</p>';
+        // the margin keeps the title visible below a fixed header of the website
+        return '<div class="fnl-link" id="' . substr(self::LINK_ANCHOR, 1) . '" style="scroll-margin-top:90px"><h2>' . $sanitizer->entities($title) . '</h2>' . $text . $button . ($done ? '' : $footer) . '</div>';
+    }
+
+    /**
+     * The page of the link does not call render(): show the button on a simple page of its own, so that
+     * the links of the emails work on every site
+     * @param HookEvent $event
+     * @return void
+     */
+    protected function hookStandalonePage(HookEvent $event): void
+    {
+        if ($this->linkRendered || $event->object->id !== $this->wire('page')->id) {
+            return;
+        }
+        $content = $this->renderLink();
+        $sanitizer = $this->wire('sanitizer');
+        $home = $this->wire('pages')->get('/');
+        $language = $this->wire('languages') ? (string)$this->wire('user')->language->name : '';
+        $lang = preg_match('/^[a-z]{2}(-[a-z]{2})?$/', $language) ? ' lang="' . $language . '"' : '';
+        $event->return = '<!DOCTYPE html><html' . $lang . '><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<title>' . $sanitizer->entities($this->_('Newsletter')) . '</title>'
+            . '<style>body{font-family:system-ui,sans-serif;line-height:1.5;margin:0;padding:2rem 1rem}main{max-width:36rem;margin:0 auto}</style></head>'
+            . '<body><main>' . $content . '<p><a href="' . $home->url . '">' . $sanitizer->entities($this->_('To the website')) . '</a></p></main></body></html>';
+    }
+
+    /**
+     * Unsubscribe button of the email program (RFC 8058): a POST request without cookies to the unsubscribe link
+     * @return void
+     */
+    protected function handleOneClickUnsubscribe(): void
+    {
+        if (($_POST['List-Unsubscribe'] ?? '') !== 'One-Click') {
+            return;
+        }
+        $subscription = $this->findByUnsubscribeToken($this->getLinkToken(self::UNSUBSCRIBE_PARAM));
+        if ($subscription) {
+            $this->unsubscribeAll($this->linkedSubscriptions($subscription, $this->subscribers()->subscriptionsOf((int)$subscription['subscriber_id'])));
+        }
+        http_response_code($subscription ? 200 : 400);
+        header('Content-Type: text/plain; charset=utf-8');
+        echo $subscription ? 'OK' : 'Invalid link';
+        exit;
+    }
+
+    /**
+     * Token of a link that opened the current page
+     * @param string $param CONFIRM_PARAM, UNSUBSCRIBE_PARAM, EDIT_PARAM or VIEW_PARAM
+     * @return string '' if there is none
+     */
+    protected function getLinkToken(string $param): string
+    {
+        $token = $_GET[$param] ?? '';
+        return is_string($token) && strlen($token) <= 100 && preg_match('/^[a-f0-9-]+$/D', $token) ? $token : '';
+    }
+
+    // ------------------------------------------------------------------ checkbox in other forms
+
+    /**
+     * Checkbox "I would also like to receive the newsletter" for another form made with FrontendForms, e.g. a contact form:
+     * $form->add($newsletter->getOptIn()); Output renderPrivacyDialog() after the form.
+     * @param int|int[] $listIds 0: the default list
+     * @param string $name name of the field in the form
+     * @return OptIn
+     */
+    public function getOptIn(int|array $listIds = 0, string $name = 'newsletter'): OptIn
+    {
+        require_once __DIR__ . '/src/OptIn.php';
+        return new OptIn($this, array_map('intval', (array)($listIds ?: $this->subscribers()->defaultListId())), $name);
+    }
+
+    /**
+     * Register the address of another form if its checkbox was ticked. Only call it after isValid() of this form was true.
+     * The confirmation email is sent as usual. Names and salutation are only used if the newsletter asks for them.
+     * @param \FrontendForms\Form $form form with the checkbox of getOptIn()
+     * @param array $data email, firstname, lastname, gender. What is missing is read from the fields email, firstname
+     *                    (or name), lastname (or surname) and gender of the form.
+     * @return bool false: not ticked, or the registration failed (see the log). Otherwise the success message of the
+     *              form now also contains getOptInMessage()
+     */
+    public function ___subscribeOptIn(\FrontendForms\Form $form, array $data = []): bool
+    {
+        require_once __DIR__ . '/src/OptIn.php';
+        $checkbox = array_values(array_filter($form->getFormElements(), fn($element): bool => $element instanceof OptIn))[0] ?? null;
+        if (!$checkbox || empty($form->getValue((string)$checkbox->getAttribute('name')))) {
+            return false;
+        }
+        $fields = ['email' => ['email']];
+        if ((string)$this->get('nameFields') !== '') {
+            $fields += ['firstname' => ['firstname', 'name'], 'lastname' => ['lastname', 'surname']];
+        }
+        if ((string)$this->get('askGender') !== '') {
+            $fields['gender'] = ['gender'];
+        }
+        $values = [];
+        foreach ($fields as $key => $names) { // no other data: the privacy notice does not name it
+            foreach (isset($data[$key]) ? [] : $names as $name) {
+                if ($form->getFormelementByName($name)) {
+                    $data[$key] = $form->getValue($name);
+                    break;
+                }
+            }
+            $values[$key] = is_scalar($data[$key] ?? null) ? (string)$data[$key] : '';
+        }
+        if (!$this->subscribe($values, $checkbox->getListIds())) {
+            return false;
+        }
+        $alert = $form->getAlert(); // it got the success message of the form in isValid()
+        $text = (string)$alert->getText();
+        $alert->setText(($text !== '' ? $text . '<br><br>' : '') . $this->wire('sanitizer')->entities($this->getOptInMessage()));
+        return true;
+    }
+
+    /**
+     * Added to the success message of the other form. It is the same for every address, so nobody can find out who is subscribed.
+     * @return string plain text
+     */
+    public function getOptInMessage(): string
+    {
+        return $this->_('For the newsletter: if this address is not subscribed yet, you will receive a separate email in a moment. Please confirm your subscription with the link in it.');
+    }
+
+    // ------------------------------------------------------------------ privacy notice
+
+    /**
+     * Address of a link to the privacy notice: the chosen page, otherwise the text of the module configuration in a modal window
+     * @param \FrontendForms\Link $link
+     */
+    public function setPrivacyLink(\FrontendForms\Link $link): void
+    {
+        $page = $this->getPrivacyNoticePage();
+        if ($page) {
+            $link->setPageLink($page);
+        } else {
+            $link->setUrl($this->getPrivacyUrl()); // without JavaScript: the notice with the GET parameter
+            $link->setAttribute('data-fnl-privacy', PrivacyNotice::DIALOG_ID); // with JavaScript: the dialog
+        }
+        $link->setAttribute('target', '_blank');
+    }
+
+    protected function isPrivacyRequest(): bool
+    {
+        return ($_GET[self::PRIVACY_PARAM] ?? '') === '1';
+    }
+
+    /**
+     * The page with an own privacy notice, chosen in the module configuration
+     * @return Page|null null: the generated notice is used
+     */
+    public function getPrivacyNoticePage(): ?Page
+    {
+        $id = (int)$this->get('privacyNoticePage');
+        $page = $id ? $this->wire('pages')->get($id) : null;
+        return $page && $page->id && $page->isPublic() ? $page : null;
+    }
+
+    /**
+     * URL of the generated privacy notice: the current page with a GET parameter
+     * @return string
+     */
+    public function getPrivacyUrl(): string
+    {
+        return $this->wire('page')->url . '?' . self::PRIVACY_PARAM . '=1';
+    }
+
+    /**
+     * Full address of the privacy notice for the link in the newsletters: the chosen page, otherwise the generated notice
+     * @return string
+     */
+    public function getPrivacyLinkUrl(): string
+    {
+        $page = $this->getPrivacyNoticePage();
+        return $page ? $page->httpUrl : $this->linkUrl(self::PRIVACY_PARAM, '1') . self::LINK_ANCHOR;
+    }
+
+    /**
+     * The generated privacy notice in a modal window, opened by the link in the form
+     * @return string '' if a page is used instead or the dialog is already on the page
+     */
+    public function ___renderPrivacyDialog(): string
+    {
+        if ($this->dialogRendered || $this->getPrivacyNoticePage()) {
+            return '';
+        }
+        $this->dialogRendered = true;
+        $sanitizer = $this->wire('sanitizer');
+        $config = (array)$this->wire('modules')->getConfig('FrontendForms');
+        $template = PrivacyNotice::template((string)($config['input_framework'] ?? ''), $this->wire('config')->paths->templates . 'FrontendNewsletter/modal/');
+        return PrivacyNotice::render($template, $sanitizer->entities($this->_('Privacy notice')), $sanitizer->entities($this->_('Close')), $this->renderPrivacyNotice());
+    }
+
+    /**
+     * The privacy notice of the newsletter with the values of the module configuration, e.g. also for the page with
+     * the privacy policy: echo $modules->get('FrontendNewsletter')->renderPrivacyNotice();
+     * @param bool $links link web and email addresses for the website, see linkAddresses(); false for emails and files
+     * @return string HTML
+     */
+    public function ___renderPrivacyNotice(bool $links = true): string
+    {
+        // editors put the placeholders of whole sections into a paragraph
+        $sections = '\{(?:operator|privacyofficer|authority)section\}';
+        $template = preg_replace("#<p[^>]*>\s*((?:$sections(?:\s|&nbsp;|<br\s*/?>)*)+)</p>#u", '$1', $this->getPrivacyTemplate()) ?? $this->getPrivacyTemplate();
+        $html = strtr($template, $this->privacyReplacements());
+        if ($this->getPrivacyContact('operator') === '' && str_contains($template, '{operatorsection}') && !str_contains($template, '<h3>1.')) {
+            // the sample text (also a copy of it) begins with section 2 then: count from 1
+            $html = preg_replace_callback('#<h3>(\d+)\.#', fn(array $match): string => '<h3>' . ((int)$match[1] - 1) . '.', $html) ?? $html;
+        }
+        $html = preg_replace(['#<li>\s*</li>#', '#<p>\s*</p>#', '#<ul>\s*</ul>#'], '', $html) ?? $html; // sentences that do not apply
+        return '<div class="fnl-privacy">' . ($links ? $this->linkAddresses($html) : $html) . '</div>';
+    }
+
+    /**
+     * Link the web and email addresses in a text of the website, the email addresses protected against spambots.
+     * FrontendForms does this since 3.4.0, with an older version the text stays as it is.
+     * @param string $html
+     * @param object|null $forms only for tests, default: the module FrontendForms
+     * @return string
+     */
+    public function linkAddresses(string $html, ?object $forms = null): string
+    {
+        $forms ??= $this->wire('modules')->get('FrontendForms');
+        return $forms && method_exists($forms, 'linkifyText') ? $forms->linkifyText($html) : $html;
+    }
+
+    protected function privacyReplacements(): array
+    {
+        $replacements = [];
+        foreach ($this->getPrivacyPlaceholders() as $name => $placeholder) {
+            $replacements['{' . $name . '}'] = $placeholder['value'];
+        }
+        return $replacements;
+    }
+
+    /**
+     * The privacy notice with placeholders: the own text of the module configuration, otherwise the sample text
+     * @return string HTML
+     */
+    public function getPrivacyTemplate(): string
+    {
+        $own = trim($this->getConfigLanguageValue('privacyTemplate'));
+        return Rules::hasText($own) ? $own : $this->getSamplePrivacyTemplate();
+    }
+
+    /**
+     * Placeholders of the privacy notice
+     * @return array name => ['value' => HTML, 'info' => explanation (plain text)]
+     */
+    public function ___getPrivacyPlaceholders(): array
+    {
+        $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+        $lines = fn(string $text): string => nl2br($e(trim(str_replace("\r\n", "\n", $text))), false);
+        $contact = (string)$this->wire('sanitizer')->email((string)$this->get('replyTo')) ?: $this->getSenderEmail();
+        $operator = $this->getPrivacyContact('operator');
+        $officer = $this->getPrivacyContact('privacyofficer');
+        // not the same person twice: only if the text really shows the operator
+        $officerSection = $officer !== '' && !($this->isOfficerOperator() && preg_match('/\{operator(section)?\}/', $this->getPrivacyTemplate()));
+        $authority = $this->getPrivacyContact('authority');
+        $logDays = max(0, (int)$this->get('serverLogDays'));
+        $names = (string)$this->get('nameFields') !== '';
+        $gender = (string)$this->get('askGender') !== '';
+        return [
+            'operator' => ['value' => $lines($operator), 'info' => $this->_('Name and address of the operator (field "Operator")')],
+            'operatorsection' => ['value' => $operator === '' ? '' : '<h3>' . $e($this->_('1. Controller')) . '</h3><p>'
+                . $e(strtr($this->_('Responsible for the processing of your personal data for the newsletter of {site} is:'), ['{site}' => (string)$this->wire('config')->httpHost])) . '</p><p>' . $lines($operator) . '</p>',
+                'info' => $this->_('Operator with heading, empty without one')],
+            'contactemail' => ['value' => $e($contact), 'info' => $this->_('Reply address, otherwise the sender address')],
+            'site' => ['value' => $e((string)$this->wire('config')->httpHost), 'info' => $this->_('Domain of the website')],
+            'pendingdays' => ['value' => (string)$this->getDeleteDays('pendingDays'), 'info' => $this->_('Days until unconfirmed registrations are deleted')],
+            'unsubscribeddays' => ['value' => (string)$this->getDeleteDays('unsubscribedDays'), 'info' => $this->_('Days until unsubscribed addresses are deleted')],
+            'genderitem' => ['value' => $gender ? $e($this->_('Salutation, if you enter it voluntarily, to address you personally')) : '',
+                'info' => $this->_('Sentence about the salutation, empty if the form does not ask for it')],
+            'nameitem' => ['value' => !$names ? '' : $e($this->get('nameFields') === 'required'
+                ? $this->_('First name and last name, to address you personally')
+                : $this->_('First name and last name, if you enter them voluntarily, to address you personally')),
+                'info' => $this->_('Sentence about the names, empty if the form does not ask for them')],
+            'listitem' => ['value' => $this->hasSeveralLists() ? $e($this->_('The newsletters you have chosen')) : '',
+                'info' => $this->_('Sentence about the chosen newsletters, empty if there is only one list')],
+            'listrule' => ['value' => $this->hasSeveralLists() ? $e($this->_('If you have subscribed to several newsletters, your data is deleted as soon as you have unsubscribed from all of them. The storage period applies to every subscription separately.')) : '',
+                'info' => $this->_('Sentence about the deletion with several newsletters, empty if there is only one list')],
+            'namedeletion' => ['value' => match (true) {
+                $names && $gender => $e($this->_('Your name and your salutation are removed as soon as you unsubscribe.')),
+                $names => $e($this->_('Your name is removed as soon as you unsubscribe.')),
+                $gender => $e($this->_('Your salutation is removed as soon as you unsubscribe.')),
+                default => '',
+            },
+                'info' => $this->_('Sentence about the deletion of the names, empty if the form does not ask for them')],
+            'logrule' => ['value' => $e($logDays
+                ? sprintf($this->_('Server logs, in particular IP addresses and the date and time of the accesses, are deleted as a rule at the latest %d days after they were collected.'), $logDays)
+                : $this->_('Server logs, in particular IP addresses and the date and time of the accesses, are only stored as long as this is necessary for the secure operation of the website.')),
+                'info' => $this->_('Sentence about the server logs (field "Storage period of the server logs")')],
+            'privacyofficer' => ['value' => $lines($officer), 'info' => $this->_('Data protection officer')],
+            'privacyofficersection' => ['value' => !$officerSection ? '' : '<p><strong>' . $e($this->_('Data protection officer:')) . '</strong><br>' . $lines($officer) . '</p>',
+                'info' => $this->_('Data protection officer with heading, empty without one or if it is the operator')],
+            'authority' => ['value' => $lines($authority), 'info' => $this->_('Competent data protection authority')],
+            'authoritysection' => ['value' => $authority === '' ? '' : '<h3>' . $e($this->_('Competent data protection authority')) . '</h3><p>' . $lines($authority) . '</p>',
+                'info' => $this->_('Data protection authority with heading, empty without one')],
+        ];
+    }
+
+    /**
+     * Contact data for privacy notices as plain text, NOT escaped. The own value of the module configuration wins:
+     * in the language of the user, then in the default language. If both are empty, the value of FrontendForms.
+     * @param string $name 'operator', 'privacyofficer' or 'authority'
+     * @param object|null $forms only for tests, default: the module FrontendForms
+     * @return string '' if nothing was entered or for an unknown name
+     */
+    public function getPrivacyContact(string $name, ?object $forms = null): string
+    {
+        $field = ['operator' => 'operator', 'privacyofficer' => 'privacyOfficer', 'authority' => 'authority'][$name] ?? '';
+        if ($field === '') {
+            return '';
+        }
+        $language = $this->wire('languages') ? $this->wire('user')->language : null;
+        $own = $language && !$language->isDefault() ? trim((string)$this->get($field . '__' . $language->id)) : '';
+        $own = $own !== '' ? $own : trim((string)$this->get($field));
+        if ($own !== '') {
+            return $own;
+        }
+        $forms ??= $this->wire('modules')->get('FrontendForms');
+        return $forms && method_exists($forms, 'getPrivacyContact') ? trim((string)$forms->getPrivacyContact($name)) : ''; // since 3.2.0
+    }
+
+    /**
+     * Are the operator and the data protection officer the same person? Also if one of them comes from FrontendForms.
+     * @return bool
+     */
+    public function isOfficerOperator(): bool
+    {
+        return Rules::sameContact($this->getPrivacyContact('operator'), $this->getPrivacyContact('privacyofficer'));
+    }
+
+    /**
+     * The sample privacy notice (translated, HTML with placeholders). It fits the way the module works.
+     * @return string
+     */
+    public function getSamplePrivacyTemplate(): string
+    {
+        $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+        $h = fn(string $text): string => '<h3>' . $e($text) . '</h3>';
+        $p = fn(string $text): string => '<p>' . $e($text) . '</p>';
+        $li = fn(string $text): string => '<li>' . $e($text) . '</li>';
+        return '{operatorsection}'
+            . '{privacyofficersection}'
+            . $h($this->_('2. Data we process'))
+            . $p($this->_('When you subscribe to the newsletter, we store:'))
+            . '<ul>'
+            . $li($this->_('Your email address'))
+            . '<li>{genderitem}</li>'
+            . '<li>{nameitem}</li>'
+            . '<li>{listitem}</li>'
+            . $li($this->_('Language of the page, time of the registration, of the confirmation and of the unsubscription'))
+            . '</ul>'
+            . $p($this->_('The subscription is only valid after you have confirmed it with the link in the confirmation email and the button on the page that opens (double opt-in). This prevents others from subscribing with your address.'))
+            . $p($this->_('We do not record whether you open a newsletter or which links you click.'))
+            . $h($this->_('3. Purpose and legal basis'))
+            . $p($this->_('We use your data only to send you the newsletter and to be able to prove your consent. The legal basis is your consent according to Art. 6 (1) (a) GDPR. Giving it is voluntary.'))
+            . $h($this->_('4. Recipients'))
+            . $p($this->_('We do not sell your data and do not pass it on for advertising. Technical service providers, for example for hosting the website and sending emails, only get access insofar as this is necessary for their services. Insofar as they act as processors, they process the data exclusively according to our instructions in accordance with Art. 28 GDPR.'))
+            . $h($this->_('5. Storage period'))
+            . '<ul>'
+            . $li($this->_('We store your data as long as you are subscribed to the newsletter.'))
+            . $li($this->_('Registrations that are not confirmed are deleted automatically after {pendingdays} days.'))
+            . $li($this->_('After you unsubscribe, you do not receive any more newsletters. Your email address is deleted automatically after {unsubscribeddays} days.'))
+            . '<li>{namedeletion}</li>'
+            . '<li>{listrule}</li>'
+            . '</ul>'
+            . '<p>{logrule}</p>'
+            . $h($this->_('6. Withdrawing your consent'))
+            . $p($this->_('You can withdraw your consent at any time with effect for the future: with the unsubscribe link in every newsletter or by email to {contactemail}. The lawfulness of the processing until the withdrawal is not affected.'))
+            . $h($this->_('7. Your rights'))
+            . $p($this->_('If the legal requirements are met, you have the right of access (Art. 15 GDPR), to rectification (Art. 16), to erasure (Art. 17), to restriction of processing (Art. 18) and to data portability (Art. 20). You also have the right to lodge a complaint with a data protection supervisory authority (Art. 77).'))
+            . '<p><strong>' . $e($this->_('Access to or deletion of your data:')) . '</strong> ' . $e($this->_('Simply write an email to {contactemail}.')) . '</p>'
+            . ($this->get('selfService') ? $p($this->_('With the link "Change your data" in every newsletter you can see and correct your data yourself.')) : '')
+            . '{authoritysection}';
+    }
+
+    // ------------------------------------------------------------------ subscriptions
+
+    public function subscribers(): SubscriberRepository
+    {
+        return $this->subscribers ??= new SubscriberRepository($this->wire('database'), $this->statistics());
+    }
+
+    public function statistics(): Statistics
+    {
+        return $this->statistics ??= new Statistics($this->wire('database'));
+    }
+
+    /**
+     * The lists with their texts in the language of the user, the default list first
+     * @return array id => ['id' => int, 'default' => bool (cannot be deleted), 'title' => string, 'description' => string, 'public' => bool (offered in the form)], plain text
+     */
+    public function getLists(): array
+    {
+        $language = $this->wire('languages') ? $this->wire('user')->language : null;
+        $languageId = $language && !$language->isDefault() ? (int)$language->id : 0;
+        $default = $this->subscribers()->defaultListId();
+        return array_map(function (array $list) use ($languageId, $default): array {
+            $texts = $list['translations'][$languageId] ?? [];
+            return ['id' => (int)$list['id'], 'default' => (int)$list['id'] === $default,
+                'title' => (string)(($texts['title'] ?? '') ?: $list['title']) ?: $this->_('General'), // default list without an own title
+                'description' => (string)(($texts['description'] ?? '') ?: $list['description']), 'public' => (bool)$list['public']];
+        }, $this->subscribers()->lists());
+    }
+
+    /**
+     * Title of the default list as long as it has no own one
+     * @param int $languageId 0: default language
+     */
+    public function getDefaultListTitle(int $languageId = 0): string
+    {
+        return $this->inLanguage($languageId, fn(): string => $this->_('General'));
+    }
+
+    /**
+     * With only one list the visitors do not notice that there are lists
+     */
+    public function hasSeveralLists(): bool
+    {
+        return count($this->subscribers()->lists()) > 1;
+    }
+
+    /**
+     * @param int[] $listIds
+     * @return string e.g. "News, Offers"
+     */
+    public function getListTitles(array $listIds): string
+    {
+        return implode(', ', array_column(array_intersect_key($this->getLists(), array_flip($listIds)), 'title'));
+    }
+
+    /**
+     * Delete a list with its subscriptions. Drafts lose this list.
+     * @param int $listId
+     * @return bool false if it is the default list, the last one of the registration form or if one of its newsletters is not completely sent yet
+     */
+    public function ___deleteList(int $listId): bool
+    {
+        $others = array_filter($this->getLists(), fn(array $list): bool => $list['id'] !== $listId && $list['public']);
+        if (!$others || $listId === $this->subscribers()->defaultListId() || $this->newsletters()->isListInUse($listId)) {
+            return false;
+        }
+        $this->newsletters()->removeList($listId);
+        return $this->subscribers()->deleteList($listId);
+    }
+
+    /**
+     * Register an email address and send the confirmation email (double opt-in)
+     * @param array $data email, optional firstname, lastname, gender and language_id (default: language of the user)
+     * @param int|int[] $listIds one or more lists, 0: the default list
+     * @return bool false if the address or the list is not valid or the email could not be sent. true does not say whether
+     *              an email was sent: active subscribers get none.
+     */
+    public function ___subscribe(array $data, int|array $listIds = 0): bool
+    {
+        return in_array($this->register($data, (array)($listIds ?: $this->subscribers()->defaultListId()), self::RESEND_SECONDS), [self::RESULT_SENT, self::RESULT_EXISTS], true);
+    }
+
+    /**
+     * Add a subscriber by hand
+     * @param array $data email, optional firstname, lastname, gender and language_id
+     * @param int[] $listIds
+     * @param bool $active true: active at once without an email, for people whose consent you can prove. Addresses that
+     *                     already exist in a list stay as they are there, also unsubscribed ones.
+     *                     false: the person gets the confirmation email, also if a registration is still open or has ended
+     * @return string RESULT_ constant
+     */
+    public function ___addSubscriber(array $data, array $listIds, bool $active = false): string
+    {
+        if (!$active) {
+            $result = $this->register($data, $listIds, 0);
+        } else {
+            $data = $this->checkSubscriber($data, $listIds);
+            $added = $data ? array_filter($listIds, fn($listId): bool => $this->subscribers()->import((int)$listId, $data)) : [];
+            $result = !$data ? self::RESULT_INVALID : ($added ? self::RESULT_ADDED : self::RESULT_EXISTS);
+        }
+        $this->wire('log')->save(self::LOG, sprintf('Subscriber added by hand (%s): %s.', $active ? 'consent confirmed by the editor' : 'with confirmation email', $result));
+        return $result;
+    }
+
+    /**
+     * @param array $data
+     * @param array $listIds
+     * @return array|null the data to store, null if the address or a list is not valid
+     */
+    protected function checkSubscriber(array $data, array $listIds): ?array
+    {
+        $email = (string)$this->wire('sanitizer')->email((string)($data['email'] ?? ''));
+        if ($email === '' || strlen($email) > 190 || !$listIds || array_diff(array_map('intval', $listIds), array_keys($this->subscribers()->lists()))) {
+            return null;
+        }
+        return ['email' => $email, 'gender' => $this->getGenderKey((string)($data['gender'] ?? ''))] + $data
+            + ['language_id' => $this->wire('languages') ? (int)$this->wire('user')->language?->id : 0];
+    }
+
+    /**
+     * Store a registration and send one confirmation email for all lists
+     * @param array $data
+     * @param array $listIds
+     * @param int $resendSeconds
+     * @return string RESULT_ constant
+     */
+    protected function register(array $data, array $listIds, int $resendSeconds): string
+    {
+        $data = $this->checkSubscriber($data, $listIds);
+        if (!$data) {
+            return self::RESULT_INVALID;
+        }
+        [$token, $hash] = Rules::createToken();
+        $subscription = $this->subscribers()->register($listIds, $data, $hash, $resendSeconds);
+        if (!$subscription) {
+            return self::RESULT_EXISTS;
+        }
+        if ($this->inLanguage((int)$data['language_id'], fn(): bool => $this->sendConfirmationMail($subscription, $this->linkUrl(self::CONFIRM_PARAM, $token) . self::LINK_ANCHOR))) {
+            return self::RESULT_SENT;
+        }
+        $this->subscribers()->allowResend($hash);
+        $this->wire('log')->save(self::LOG, sprintf('Subscription %d: the confirmation email could not be sent.', $subscription['id']));
+        return self::RESULT_FAILED;
+    }
+
+    /**
+     * Send the confirmation email of a pending subscription again, with a new link
+     * @param int $subscriptionId
+     * @return bool
+     */
+    public function resendConfirmation(int $subscriptionId): bool
+    {
+        [$token, $hash] = Rules::createToken();
+        if (!$this->subscribers()->renewConfirmation($subscriptionId, $hash)) {
+            return false;
+        }
+        $subscription = $this->subscribers()->find($subscriptionId);
+        return $this->inLanguage((int)$subscription['language_id'],
+            fn(): bool => $this->sendConfirmationMail($subscription, $this->linkUrl(self::CONFIRM_PARAM, $token) . self::LINK_ANCHOR));
+    }
+
+    /**
+     * Add active subscribers who have already given their consent. They get no email.
+     * @param array $rows email, firstname, lastname
+     * @param int $listId
+     * @return array ['imported' => int, 'skipped' => int (already existing), 'invalid' => int]
+     */
+    public function ___importSubscribers(array $rows, int $listId): array
+    {
+        $count = ['imported' => 0, 'skipped' => 0, 'invalid' => 0];
+        $language = $this->wire('languages') ? (int)$this->wire('languages')->getDefault()->id : 0;
+        $genders = $this->getGenderOptions();
+        foreach ($rows as $row) {
+            $email = (string)$this->wire('sanitizer')->email((string)($row['email'] ?? ''));
+            if ($email === '' || strlen($email) > 190) {
+                $count['invalid']++;
+            } else {
+                $count[$this->subscribers()->import($listId, ['email' => $email, 'language_id' => $language,
+                    'gender' => $this->getGenderKey((string)($row['gender'] ?? ''), $genders)] + $row) ? 'imported' : 'skipped']++;
+            }
+        }
+        $this->wire('log')->save(self::LOG, sprintf('Import: %d new, %d skipped, %d invalid.', $count['imported'], $count['skipped'], $count['invalid']));
+        return $count;
+    }
+
+    /**
+     * Confirm a subscription (button on the page of the confirmation link)
+     * @param string $confirmHash hash of the token of the link
+     * @return bool false if the link is unknown or was already used
+     */
+    public function ___confirmSubscription(string $confirmHash): bool
+    {
+        $subscription = $this->get('welcomeMail') ? $this->subscribers()->findByHash($confirmHash) : null;
+        // no welcome for somebody who only adds another list
+        $new = $subscription && !$this->subscribers()->subscriptionsOf((int)$subscription['subscriber_id'], true);
+        $confirmed = $this->subscribers()->confirm($confirmHash);
+        if ($confirmed && $new) {
+            try {
+                if (!$this->sendWelcomeMail($subscription)) {
+                    $this->wire('log')->save(self::LOG, sprintf('Welcome email for subscription %d could not be sent.', $subscription['id']));
+                }
+            } catch (\Throwable $e) { // the subscription is confirmed all the same
+                $this->wire('log')->save(self::LOG, sprintf('Welcome email for subscription %d: %s', $subscription['id'], $e->getMessage()));
+            }
+        }
+        return $confirmed;
+    }
+
+    /**
+     * End a subscription
+     * @param int $subscriptionId
+     * @return bool false if it had already ended
+     */
+    public function ___unsubscribe(int $subscriptionId): bool
+    {
+        return $this->subscribers()->unsubscribe($subscriptionId);
+    }
+
+    /**
+     * Data protection: only active subscribers are stored permanently. Registrations that were not confirmed and
+     * ended subscriptions are deleted after the periods of the module configuration.
+     * @param int|null $now
+     * @return array ['pending' => int, 'unsubscribed' => int]
+     */
+    public function ___deleteExpired(?int $now = null): array
+    {
+        $now ??= time();
+        $deleted = [
+            'pending' => $this->subscribers()->deletePending($now - $this->getDeleteDays('pendingDays') * 86400),
+            'unsubscribed' => $this->subscribers()->deleteUnsubscribed($now - $this->getDeleteDays('unsubscribedDays') * 86400),
+        ];
+        $this->subscribers()->deleteOrphans($now);
+        $this->queue()->deleteInactive();
+        $this->ownImages()->deletePages(array_keys($this->newsletters()->imagesPages()), $now);
+        if (array_sum($deleted)) {
+            $this->wire('log')->save(self::LOG, sprintf('Data deleted: %d unconfirmed registration(s), %d ended subscription(s).',
+                $deleted['pending'], $deleted['unsubscribed']));
+        }
+        return $deleted;
+    }
+
+    /**
+     * @param string $name pendingDays or unsubscribedDays
+     * @return int 1 to MAX_DELETE_DAYS, an empty or invalid value gives the default
+     */
+    public function getDeleteDays(string $name): int
+    {
+        $days = (int)$this->get($name);
+        return $days < 1 ? self::getDefaultConfig()[$name] : min(self::MAX_DELETE_DAYS, $days);
+    }
+
+    // ------------------------------------------------------------------ links
+
+    /**
+     * Personal link with which a subscriber unsubscribes
+     * @param int $subscriptionId
+     * @param int[] $listIds lists of the newsletter if there are several: the link ends all of them
+     * @param int $newsletterId newsletter that contains the link, for the statistics
+     * @return string '' if the subscription does not exist
+     */
+    public function getUnsubscribeUrl(int $subscriptionId, array $listIds = [], int $newsletterId = 0): string
+    {
+        $subscription = $this->subscribers()->find($subscriptionId);
+        return $subscription ? $this->linkUrl(self::UNSUBSCRIBE_PARAM,
+            Rules::unsubscribeToken($subscriptionId, (string)$subscription['email'], $this->getSecretKey())) . $this->listsParam($listIds) . $this->newsletterParam($newsletterId) . self::LINK_ANCHOR : '';
+    }
+
+    /**
+     * The subscription of an unsubscribe link
+     * @param string $token
+     * @return array|null null if the link is not valid or the data has already been deleted
+     */
+    protected function findByUnsubscribeToken(string $token): ?array
+    {
+        return $this->findByToken($token, Rules::isUnsubscribeToken(...));
+    }
+
+    /**
+     * @param string $token
+     * @param callable $check method of Rules that checks the token
+     * @return array|null
+     */
+    protected function findByToken(string $token, callable $check): ?array
+    {
+        $id = Rules::subscriptionIdOfToken($token);
+        $subscription = $id ? $this->subscribers()->find($id) : null;
+        return $subscription && $check($token, $id, (string)$subscription['email'], $this->getSecretKey()) ? $subscription : null;
+    }
+
+    /**
+     * Personal link with which a subscriber changes the own data and lists
+     * @param int $subscriptionId
+     * @param int $newsletterId newsletter that contains the link, for the statistics
+     * @return string '' if the subscription does not exist or the function is switched off
+     */
+    public function getEditUrl(int $subscriptionId, int $newsletterId = 0): string
+    {
+        $subscription = $this->get('selfService') ? $this->subscribers()->find($subscriptionId) : null;
+        return $subscription ? $this->linkUrl(self::EDIT_PARAM,
+            Rules::editToken($subscriptionId, (string)$subscription['email'], $this->getSecretKey())) . $this->newsletterParam($newsletterId) . self::LINK_ANCHOR : '';
+    }
+
+    protected function linkUrl(string $param, string $token): string
+    {
+        $page = $this->wire('pages')->get((int)$this->get('newsletterPage') ?: 1);
+        if (!$page->id || $page->isUnpublished() || $page->isTrash()) {
+            $page = $this->wire('pages')->get(1);
+        }
+        return $page->httpUrl . '?' . $param . '=' . $token;
+    }
+
+    /**
+     * Secret key of the unsubscribe links, created if there is none yet
+     * @return string
+     */
+    protected function getSecretKey(): string
+    {
+        $key = (string)$this->get('secretKey');
+        if ($key === '') {
+            $key = bin2hex(random_bytes(32));
+            $this->set('secretKey', $key);
+            $this->wire('modules')->saveConfig($this, 'secretKey', $key);
+        }
+        return $key;
+    }
+
+    // ------------------------------------------------------------------ emails
+
+    /**
+     * Send the email with the confirmation link
+     * @param array $subscription email, firstname, lastname
+     * @param string $confirmUrl
+     * @return bool
+     */
+    public function ___sendConfirmationMail(array $subscription, string $confirmUrl): bool
+    {
+        $sanitizer = $this->wire('sanitizer');
+        $link = '<a href="' . $sanitizer->entities($confirmUrl) . '">' . $sanitizer->entities($this->_('Confirm subscription')) . '</a>';
+        return $this->sendMail(
+            (string)$subscription['email'],
+            $this->getText('confirmSubject'),
+            $this->getText('confirmBody'),
+            $this->_('Please confirm your subscription'),
+            ['gender' => $this->getSalutation((string)($subscription['gender'] ?? '')), 'firstname' => (string)$subscription['firstname'], 'lastname' => (string)$subscription['lastname'], 'email' => (string)$subscription['email'],
+                'lists' => $this->getListTitles($this->subscribers()->listsOfHash((string)($subscription['confirm_hash'] ?? '')))],
+            ['confirmlink' => [$link, $confirmUrl]]
+        );
+    }
+
+    /**
+     * Send the welcome email to somebody who has just confirmed the subscription
+     * @param array $subscription
+     * @return bool
+     */
+    public function ___sendWelcomeMail(array $subscription): bool
+    {
+        $lists = array_keys($this->subscribers()->subscriptionsOf((int)$subscription['subscriber_id'], true));
+        $url = $this->getUnsubscribeUrl((int)$subscription['id'], $lists);
+        $mail = $this->createWelcomeMail($subscription, $lists, $url, $this->getEditUrl((int)$subscription['id']));
+        $this->addUnsubscribeHeader($mail, $url);
+        return (bool)$mail->send();
+    }
+
+    /**
+     * The welcome email looks like a newsletter, with the same links at the end
+     * @param array $recipient email, firstname, lastname, gender, language_id
+     * @param int[] $listIds lists the person has subscribed to
+     * @param string $unsubscribeUrl
+     * @param string $editUrl
+     * @return WireMail
+     */
+    public function ___createWelcomeMail(array $recipient, array $listIds, string $unsubscribeUrl, string $editUrl = ''): WireMail
+    {
+        return $this->inLanguage((int)($recipient['language_id'] ?? 0), function () use ($recipient, $listIds, $unsubscribeUrl, $editUrl): WireMail {
+            $body = $this->getText('welcomeBody');
+            $values = array_map(fn(array $placeholder): string => $placeholder['value'], $this->getWelcomePlaceholders($recipient, $listIds));
+            foreach ($values as $name => $value) {
+                if ($value === '') { // no empty paragraph
+                    $body = preg_replace('#<p\b[^>]*>\s*\{' . $name . '\}\s*</p>#i', '', $body) ?? $body;
+                }
+            }
+            return $this->createNewsletterMail(['subject' => strtr($this->getText('welcomeSubject'), ['{lists}' => $this->getListTitles($listIds)]),
+                'body' => Rules::replacePlaceholders($body, $values), 'page_id' => 0, 'link_text' => ''], $recipient, $unsubscribeUrl, $editUrl);
+        });
+    }
+
+    /**
+     * Placeholders that only the welcome email has, in the language of the user
+     * @param array $recipient
+     * @param int[] $listIds
+     * @return array name => ['value' => HTML, 'info' => plain text]
+     */
+    protected function getWelcomePlaceholders(array $recipient = [], array $listIds = []): array
+    {
+        $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+        $names = ($recipient['firstname'] ?? '') . ($recipient['lastname'] ?? '') !== '';
+        $gender = ($recipient['gender'] ?? '') !== '';
+        $lists = array_filter($this->getLists(), fn(array $list): bool => $list['public'] || in_array((int)$list['id'], $listIds, true));
+        $changeable = !$this->get('selfService') ? [] : array_keys(array_filter([ // the same fields as in EditForm
+            $this->_('your name') => $names || (string)$this->get('nameFields') !== '',
+            $this->_('your salutation') => $gender || (string)$this->get('askGender') !== '',
+            $this->_('the language of the newsletter') => count($this->getLanguageTitles()) > 1,
+            $this->_('the choice of your newsletters') => count($lists) > 1,
+        ]));
+        $last = array_pop($changeable);
+        $days = $this->getDeleteDays('unsubscribedDays');
+        $privacy = $this->getPrivacyPlaceholders();
+        $latest = $this->getLatestNewsletter($listIds);
+        $languageId = $this->wire('languages') ? (int)$this->wire('user')->language->id : 0;
+        return [
+            'lists' => ['value' => $e($this->getListTitles($listIds)), 'info' => $this->_('Titles of the chosen lists')],
+            'changeable' => ['value' => $e($changeable ? sprintf($this->_('%1$s and %2$s'), implode(', ', $changeable), $last) : (string)$last),
+                'info' => $this->_('What can be changed with the link "Change your data", for example: your name and your salutation')],
+            'deletion' => ['value' => $e(sprintf(match (true) {
+                $names && $gender => $this->_('Your name and your salutation are then deleted at once, your email address after %d days.'),
+                $names => $this->_('Your name is then deleted at once, your email address after %d days.'),
+                $gender => $this->_('Your salutation is then deleted at once, your email address after %d days.'),
+                default => $this->_('Your email address is then deleted after %d days.'),
+            }, $days)), 'info' => $this->_('Sentence about the deletion of the data after unsubscribing')],
+            'latestnewsletter' => ['value' => $latest ? $e($this->_('Our latest newsletter:')) . ' <a href="' . $e($this->getBrowserUrl((int)$latest['id'], $languageId)) . '">'
+                . $e(Rules::replacePlaceholders((string)$this->getNewsletterInLanguage($latest, $languageId)[0]['subject'], ['gender' => '', 'firstname' => '', 'lastname' => '', 'email' => ''])) . '</a>' : '',
+                'info' => $this->_('Link to the last newsletter that was sent to one of the chosen lists, empty if there is none')],
+            'operator' => ['value' => $privacy['operator']['value'] ?: $e($this->getOperatorName()), 'info' => $privacy['operator']['info']],
+            'contactemail' => ['value' => $privacy['contactemail']['value'], 'info' => $privacy['contactemail']['info']],
+            'unsubscribeddays' => ['value' => (string)$days, 'info' => $privacy['unsubscribeddays']['info']],
+        ];
+    }
+
+    /**
+     * @param int[] $listIds
+     * @return array|null the newest completely sent newsletter to one of these lists. Never one to other lists.
+     */
+    protected function getLatestNewsletter(array $listIds): ?array
+    {
+        $sent = array_filter($this->newsletters()->all(), fn(array $newsletter): bool => $newsletter['status'] === NewsletterRepository::STATUS_SENT && array_intersect($newsletter['list_ids'], $listIds));
+        usort($sent, fn(array $a, array $b): int => strcmp((string)$b['finished_at'], (string)$a['finished_at']));
+        return $sent ? $this->newsletters()->find((int)$sent[0]['id']) : null;
+    }
+
+    /**
+     * Welcome email with sample data, for the preview and the test
+     * @param string $to
+     * @param int $languageId 0: language of the current user
+     * @return WireMail
+     */
+    protected function createSampleWelcomeMail(string $to, int $languageId = 0): WireMail
+    {
+        return $this->createWelcomeMail($this->sampleRecipient($to, $languageId), [$this->subscribers()->defaultListId()],
+            $this->linkUrl(self::UNSUBSCRIBE_PARAM, self::SAMPLE_TOKEN) . self::LINK_ANCHOR, $this->sampleEditUrl());
+    }
+
+    public function renderWelcomePreview(int $languageId = 0): string
+    {
+        return $this->renderMail($this->createSampleWelcomeMail((string)$this->wire('user')->email ?: 'jane.doe@example.com', $languageId));
+    }
+
+    public function sendTestWelcomeMail(string $to, int $languageId = 0): bool
+    {
+        $mail = $this->createSampleWelcomeMail($to, $languageId);
+        $mail->subject('[' . $this->_('TEST') . '] ' . $mail->subject);
+        return (bool)$mail->send();
+    }
+
+    /**
+     * Text of the welcome email. It explains the links at the end, but only what is really possible on this website.
+     * @return string HTML with placeholders
+     */
+    protected function getDefaultWelcomeBody(): string
+    {
+        $p = fn(string $text, string $title = ''): string => '<p>' . ($title !== '' ? '<strong>' . $this->wire('sanitizer')->entities($title) . '</strong> ' : '')
+            . nl2br($this->wire('sanitizer')->entities($text), false) . '</p>';
+        $change = $this->getWelcomePlaceholders()['changeable']['value'] !== '';
+        return $p($this->_('Hello {firstname},'))
+            . $p($this->_('great to have you with us! Your subscription is confirmed. From now on we will keep you informed by email.'))
+            . $p($change ? $this->_('At the end of every email you find three links:') : $this->_('At the end of every email you find these links:'))
+            . ($change ? $p($this->_('Here you can change {changeable}. Your email address cannot be changed there. Simply subscribe with the new address and unsubscribe with the old one.'), $this->_('Change your data:')) : '')
+            . $p(($this->hasSeveralLists()
+                ? $this->_('You can unsubscribe at any time. Click on the link and confirm it on the page that opens. If you receive several newsletters, you choose there which ones you want to leave. Your data is only deleted when you have left all of them.')
+                : $this->_('You can unsubscribe at any time. Click on the link and confirm it on the page that opens. After that you will not receive any more newsletters.')) . ' {deletion}', $this->_('Unsubscribe:'))
+            . $p($this->_('Here you can read which data we store, what we use it for and which rights you have. Would you like to know what we have stored about you, or have your data deleted? Then simply write to {contactemail}.'), $this->_('Data protection:'))
+            . $p($this->_("Kind regards\n{operator}"));
+    }
+
+    /**
+     * Text of an email in the language of the user: from the module configuration, otherwise the text of the module
+     * @param string $name confirmSubject, confirmBody, welcomeSubject or welcomeBody (HTML)
+     * @return string
+     */
+    public function getText(string $name): string
+    {
+        $language = $this->wire('languages') ? $this->wire('user')->language : null;
+        $text = trim((string)$this->get($language && !$language->isDefault() ? $name . '__' . $language->id : $name));
+        if (!Rules::hasContent($text) || ($name === 'confirmBody' && !str_contains($text, '{confirmlink}'))) {
+            return $this->getDefaultText($name); // never an email without the confirmation link
+        }
+        return $text;
+    }
+
+    /**
+     * Value of a multi-language field of the module configuration in the language of the user,
+     * empty: the value of the default language
+     * @param string $name
+     * @return string
+     */
+    public function getConfigLanguageValue(string $name): string
+    {
+        $language = $this->wire('languages') ? $this->wire('user')->language : null;
+        $value = $language && !$language->isDefault() ? (string)$this->get($name . '__' . $language->id) : '';
+        return Rules::hasText($value) ? $value : (string)$this->get($name);
+    }
+
+    protected function getDefaultText(string $name): string
+    {
+        return match ($name) {
+            'confirmSubject' => $this->_('Please confirm your newsletter subscription'),
+            'confirmBody' => $this->hasSeveralLists()
+                ? $this->_("Hello {firstname},\n\nthank you for your interest in: {lists}\n\nPlease confirm your subscription with this link and then with the button on the page that opens:\n\n{confirmlink}\n\nIf you did not subscribe, you can ignore this email. You will not receive a newsletter without confirmation.")
+                : $this->_("Hello {firstname},\n\nthank you for your interest in our newsletter. Please confirm your subscription with this link and then with the button on the page that opens:\n\n{confirmlink}\n\nIf you did not subscribe, you can ignore this email. You will not receive a newsletter without confirmation."),
+            'welcomeSubject' => $this->_('Welcome to our newsletter!'),
+            'welcomeBody' => $this->getDefaultWelcomeBody(),
+            default => '',
+        };
+    }
+
+    /**
+     * Send an email in the email template of FrontendForms
+     * @param string $to
+     * @param string $subject may contain placeholders of $values
+     * @param string $body plain text with placeholders
+     * @param string $title title shown in the email template
+     * @param array $values name => plain text value (escaped in the HTML version)
+     * @param array $htmlValues name => [HTML, plain text], e.g. links
+     * @param array $attachments path of the file => file name in the email
+     * @return bool
+     */
+    protected function sendMail(string $to, string $subject, string $body, string $title, array $values, array $htmlValues = [], array $attachments = []): bool
+    {
+        $sanitizer = $this->wire('sanitizer');
+        $escaped = array_map(fn($value) => $sanitizer->entities($value), $values);
+        $plain = $values;
+        foreach ($htmlValues as $name => [$html, $text]) {
+            $escaped[$name] = $html;
+            $plain[$name] = $text;
+        }
+
+        $mail = $this->createMail($to, Rules::replacePlaceholders($subject, $values), Rules::replacePlaceholders($body, $plain),
+            Rules::replacePlaceholders(nl2br($sanitizer->entities($body)), $escaped));
+        $mail->title($title);
+        foreach ($attachments as $file => $filename) {
+            $mail->attachment($file, $filename);
+        }
+        return (bool)$mail->send();
+    }
+
+    /**
+     * An email with the sender and the email template of the module configuration
+     * @param string $to
+     * @param string $subject
+     * @param string $text plain text
+     * @param string $html content of the email template
+     * @return WireMail
+     */
+    protected function createMail(string $to, string $subject, string $text, string $html): WireMail
+    {
+        $sanitizer = $this->wire('sanitizer');
+        $mail = $this->wire('mail')->new(); // the installed WireMail module, otherwise mail() of PHP
+        if ($to !== '') { // '': only rendered
+            $mail->to($to);
+        }
+        $mail->from($this->getSenderEmail());
+        $senderName = trim((string)$this->get('senderName'));
+        if ($senderName !== '') {
+            $mail->fromName($senderName);
+        }
+        $replyTo = (string)$sanitizer->email((string)$this->get('replyTo'));
+        if ($replyTo !== '') {
+            $mail->replyTo($replyTo);
+        }
+        $mail->subject($subject);
+        $mail->body($text);
+        $mail->bodyHTML($html);
+        // title(), mailTemplate() and useForm() are added to WireMail by FrontendForms. It renders the
+        // HTML template only for emails that belong to a form, so there is one for emails only.
+        $mail->mailTemplate((string)$this->get('emailTemplate') ?: 'inherit');
+        $mail->useForm($this->mailForm ??= new \FrontendForms\Form('fnl-mail'));
+        $mail->title(''); // not the title of an earlier email of this request
+        return $mail;
+    }
+
+    // ------------------------------------------------------------------ newsletters
+
+    public function newsletters(): NewsletterRepository
+    {
+        return $this->newsletters ??= new NewsletterRepository($this->wire('database'));
+    }
+
+    /** Texts that can be inserted in every newsletter */
+    public function snippets(): SnippetRepository
+    {
+        return $this->snippets ??= new SnippetRepository($this->wire('database'));
+    }
+
+    /** Uploaded images of the newsletters */
+    public function ownImages(): OwnImages
+    {
+        return $this->ownImages ??= $this->wire(new OwnImages());
+    }
+
+    /**
+     * Placeholders of a newsletter with an explanation
+     * @return array name => plain text
+     */
+    public function getNewsletterPlaceholders(): array
+    {
+        return [
+            'gender' => $this->_('Salutation, empty if unknown'),
+            'firstname' => $this->_('First name, empty if unknown'),
+            'lastname' => $this->_('Last name, empty if unknown'),
+            'email' => $this->_('Email address of the recipient'),
+            'pagelink' => $this->_('Button to the linked page. Without this placeholder it is added at the end.'),
+            'browserlink' => $this->_('Link "View in browser". Without this placeholder it is added as set in the module configuration.'),
+            'editlink' => $this->_('Personal link "Change your data". Without this placeholder it is added at the end, if it is switched on in the module configuration.'),
+            'unsubscribelink' => $this->_('Unsubscribe link. Without this placeholder it is added at the end.'),
+            'privacylink' => $this->_('Link "Data protection" to the privacy notice. Without this placeholder it is added at the end.'),
+        ];
+    }
+
+    /**
+     * The email of a newsletter for one recipient, in the language of the recipient (texts around the newsletter)
+     * @param array $newsletter subject, body, page_id, link_text, translations
+     * @param array $recipient email, firstname, lastname, language_id
+     * @param string $unsubscribeUrl '' for the view in the browser
+     * @param string $editUrl link "Change your data", '' for none
+     * @return WireMail
+     */
+    public function ___createNewsletterMail(array $newsletter, array $recipient, string $unsubscribeUrl, string $editUrl = ''): WireMail
+    {
+        [$newsletter, $languageId] = $this->getNewsletterInLanguage($newsletter, (int)($recipient['language_id'] ?? 0));
+        return $this->inLanguage($languageId, function () use ($newsletter, $recipient, $unsubscribeUrl, $editUrl, $languageId): WireMail {
+            $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+            $values = ['gender' => $this->getSalutation((string)($recipient['gender'] ?? ''))];
+            foreach (['firstname', 'lastname', 'email'] as $name) {
+                $values[$name] = (string)($recipient[$name] ?? '');
+            }
+            $body = (string)$newsletter['body'];
+            $clear = Rules::hasFloatingImage($body) ? Rules::CLEAR : ''; // button and links below the images, not next to them
+            $body .= $clear;
+            if (!str_contains($body, '{pagelink}')) {
+                $body .= '{pagelink}';
+            }
+            // the view in the browser gets neither this link nor the one to unsubscribe
+            $inBrowser = $unsubscribeUrl === '';
+            $browserUrl = $inBrowser || empty($newsletter['id']) ? '' : $this->getBrowserUrl((int)$newsletter['id'], $languageId);
+            $position = $browserUrl === '' || str_contains($body, '{browserlink}') ? '' : (string)$this->get('browserLink');
+            if ($position !== '') {
+                $paragraph = '<p style="font-size:12px;color:#666666">{browserlink}</p>';
+                $body = $position === 'top' ? $paragraph . $body : $body . $paragraph;
+            }
+            $editLink = $editUrl !== '' && !str_contains($body, '{editlink}') ? '{editlink}' : '';
+            $privacyLink = str_contains($body, '{privacylink}') ? '' : '{privacylink}';
+            $unsubscribeLink = $inBrowser || str_contains($body, '{unsubscribelink}') ? '' : '{unsubscribelink}';
+            $links = implode(' | ', array_filter([$editLink, $unsubscribeLink, $privacyLink]));
+            if ($unsubscribeLink !== '') {
+                $body .= '<p style="margin-top:2em;font-size:12px;color:#666666">' . $e($this->_('You receive this email because you have subscribed to our newsletter.')) . '<br>' . $links . '</p>';
+            } elseif ($links !== '') {
+                $body .= '<p style="font-size:12px;color:#666666">' . $links . '</p>';
+            }
+            $html = Rules::replacePlaceholders($body, array_map($e, $values) + [
+                'pagelink' => ($pageLink = $this->renderPageLink($newsletter)) === '' ? '' : $clear . $pageLink,
+                'browserlink' => $browserUrl === '' ? '' : '<a href="' . $e($browserUrl) . '">' . $e($this->_('View in browser')) . '</a>',
+                'editlink' => $editUrl === '' ? '' : '<a href="' . $e($editUrl) . '">' . $e($this->_('Change your data')) . '</a>',
+                'privacylink' => '<a href="' . $e($this->getPrivacyLinkUrl()) . '">' . $e($this->_('Data protection')) . '</a>',
+                'unsubscribelink' => $inBrowser ? $e($this->_('Unsubscribe with the link in your email')) : '<a href="' . $e($unsubscribeUrl) . '">' . $e($this->_('Unsubscribe')) . '</a>',
+            ]);
+            $html = Rules::emailHtml($html, preg_replace('#^(https?://[^/]+).*$#', '$1', $this->wire('config')->urls->httpRoot),
+                $this->getEmailTemplate()->contentWidth() ?: 560);
+            // without the parts for Outlook: they repeat the button
+            $text = $this->wire('sanitizer')->getTextTools()->markupToText(preg_replace('#<!--.*?-->#s', '', $html));
+            return $this->createMail((string)$recipient['email'], Rules::replacePlaceholders((string)$newsletter['subject'], $values), $text, $html);
+        });
+    }
+
+    /**
+     * Content of a newsletter in a language. Without a text in this language it is the one in the default language, with
+     * its salutation, button and unsubscribe text: no mails in two languages.
+     * @param array $newsletter
+     * @param int $languageId
+     * @return array [newsletter with subject, body and link_text of the language, id of the language, 0: default]
+     */
+    public function getNewsletterInLanguage(array $newsletter, int $languageId): array
+    {
+        $translations = array_filter($newsletter['translations'] ?? [], fn(array $data): bool => Rules::hasContent((string)($data['body'] ?? '')));
+        $languages = $this->wire('languages');
+        if (!$languages || !$languageId || $languageId === (int)$languages->getDefault()->id) {
+            return [$newsletter, 0];
+        }
+        if (!isset($translations[$languageId])) {
+            return [$newsletter, $translations ? 0 : $languageId]; // no translation at all: the website writes in one language
+        }
+        $data = $translations[$languageId];
+        $newsletter['subject'] = trim((string)($data['subject'] ?? '')) ?: $newsletter['subject'];
+        $newsletter['body'] = (string)$data['body'];
+        $newsletter['link_text'] = (string)($data['link_text'] ?? ''); // empty: text of the module in this language
+        return [$newsletter, $languageId];
+    }
+
+    /**
+     * Button to the linked page
+     * @param array $newsletter page_id, link_text
+     * @return string HTML, '' without a page or if visitors cannot open it
+     */
+    protected function renderPageLink(array $newsletter): string
+    {
+        $page = $this->getLinkedPage($newsletter);
+        if (!$page || !$page->isPublic()) {
+            return '';
+        }
+        $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+        $text = trim((string)($newsletter['link_text'] ?? '')) ?: $this->_('Read more on the website');
+        $template = $this->getEmailTemplate();
+        return EmailTemplate::renderButton($page->httpUrl, $text, $template->button((string)$this->get('buttonColor')), $template->contentWidth() ?: 560);
+    }
+
+    /** The email template of the newsletters, found in the same way as in FrontendForms */
+    protected function getEmailTemplate(): EmailTemplate
+    {
+        $name = \FrontendForms\MailTemplateRenderer::resolveTemplateName((string)$this->get('emailTemplate'), (string)$this->wire('modules')->getConfig('FrontendForms', 'input_emailTemplate'));
+        if (isset($this->emailTemplates[$name])) {
+            return $this->emailTemplates[$name];
+        }
+        $html = '';
+        if ($name !== 'none') {
+            $paths = $this->wire('config')->paths;
+            $folders = \FrontendForms\FormHelper::checkForPath($name) ? [''] : [$paths->siteModules . 'FrontendForms/email-templates/', $paths->site . 'frontendforms-custom-templates/'];
+            foreach ($folders as $folder) {
+                if (is_file($folder . $name)) {
+                    $html = (string)file_get_contents($folder . $name); // only read, PHP in it is not run
+                    break;
+                }
+            }
+        }
+        return $this->emailTemplates[$name] = new EmailTemplate($html);
+    }
+
+    /**
+     * Texts of a page that can be copied into a newsletter: the filled text fields that the current user may see, also
+     * those in repeaters
+     * @param Page $page
+     * @param int $languageId 0: default language
+     * @return array ['title' => plain text, 'texts' => [['name', 'label', 'html', 'preview'], ...]]
+     */
+    public function ___getPageTexts(Page $page, int $languageId = 0): array
+    {
+        $result = ['title' => '', 'texts' => []];
+        if (!$this->isPageReadable($page)) {
+            return $result;
+        }
+        // a title is a text in the items of repeaters only, the one of the page can become the subject
+        $filter = fn(Fieldtype $type, bool $inRepeater): bool => in_array($type->className(), ['FieldtypeText', 'FieldtypeTextLanguage', 'FieldtypeTextarea', 'FieldtypeTextareaLanguage'], true)
+            || ($inRepeater && in_array($type->className(), ['FieldtypePageTitle', 'FieldtypePageTitleLanguage'], true));
+        return $this->inLanguage($languageId, function () use ($page, $filter, $result): array {
+            $sanitizer = $this->wire('sanitizer');
+            $title = $page->template->fieldgroup->hasField('title') ? $page->template->fieldgroup->getField('title') : null;
+            if ($title && $title->viewable($page)) {
+                $result['title'] = trim((string)$page->getUnformatted('title'));
+            }
+            foreach ($this->getPageFields($page, $filter) as $name => [$field, $label, $owner]) {
+                $html = (string)$owner->getFormatted($field->name);
+                $plain = (string)$owner->getUnformatted($field->name);
+                // plain text, except a text formatter like Markdown has made HTML of it
+                if ((int)$field->get('contentType') < 1 && ($html === $plain || !PageTexts::isHtml($html))) {
+                    $html = PageTexts::paragraphs($plain);
+                }
+                $html = trim((string)$sanitizer->purify(PageTexts::clean($html, $page->httpUrl())));
+                if (Rules::hasText($html) || str_contains($html, '<img')) {
+                    $result['texts'][] = ['name' => $name, 'label' => $label, 'html' => $html, 'preview' => PageTexts::preview($html)];
+                }
+            }
+            return $result;
+        });
+    }
+
+    /**
+     * Images of a page and its repeaters that can be copied into a newsletter. No SVG files: many email programs do not show them.
+     * @param Page $page
+     * @param int $languageId language of the descriptions, 0: default language
+     * @return array [['name' => field, 'label', 'images' => [['id', 'thumb', 'alt'], ...]], ...]
+     */
+    public function ___getPageImages(Page $page, int $languageId = 0): array
+    {
+        return $this->inLanguage($languageId, function () use ($page): array {
+            $result = [];
+            foreach ($this->findPageImages($page) as $name => [$label, $images]) {
+                $items = [];
+                foreach ($images as $id => $image) {
+                    // the same size as the thumbnails of the page editor. ProcessWire cannot resize WebP files with GD.
+                    $thumb = $image->ext() === 'webp' ? $image : $image->size(0, 260, ['upscaling' => false]);
+                    $items[] = ['id' => $id, 'thumb' => $thumb->url(), 'alt' => trim((string)$image->get('description'))];
+                }
+                $result[] = ['name' => $name, 'label' => $label, 'images' => $items];
+            }
+            return $result;
+        });
+    }
+
+    /**
+     * HTML of images of a page for the text of a newsletter, with smaller copies of the files
+     * @param Page $page
+     * @param string[] $ids see getPageImages()
+     * @param string $size key of EmailImage::SIZES
+     * @param Page|null $link the images link to this page, only if it is public
+     * @param int $languageId language of the descriptions and the link, 0: default language
+     * @return string
+     */
+    public function ___renderPageImages(Page $page, array $ids, string $size = 'full', ?Page $link = null, int $languageId = 0): string
+    {
+        $size = isset(EmailImage::SIZES[$size]) ? $size : 'full';
+        return $this->inLanguage($languageId, function () use ($page, $ids, $size, $link): string {
+            $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+            $html = [];
+            foreach ($this->findPageImages($page) as [$label, $images]) {
+                foreach (array_intersect_key($images, array_flip($ids)) as $image) {
+                    $width = EmailImage::displayWidth($size, (int)$image->width(), (int)$image->height());
+                    $url = $this->getEmailImageUrl($image, 2 * $width);
+                    if ($url === '') {
+                        continue;
+                    }
+                    $tag = '<img src="' . $e($url) . '" alt="' . $e(trim((string)$image->get('description'))) . '" width="' . $width . '">';
+                    $html[] = $link && $link->id && $link->isPublic() ? '<a href="' . $e($link->httpUrl()) . '">' . $tag . '</a>' : $tag;
+                }
+            }
+            // smaller images stand side by side
+            return $html ? '<p>' . implode($size === 'full' ? '</p><p>' : ' ', $html) . '</p>' : '';
+        });
+    }
+
+    /**
+     * Complete address of a smaller copy of an image. The original stays as it is.
+     * @param Pageimage $image
+     * @param int $width
+     * @return string '' if there is no copy that email programs can show
+     */
+    protected function getEmailImageUrl(Pageimage $image, int $width): string
+    {
+        if ($image->ext() === 'webp') {
+            $name = EmailImage::convert($image->filename(), $image->pagefiles->path() . $image->basename(false) . '.' . $width . 'x0-fnl-webp', $width);
+            return $name === '' ? '' : dirname($image->httpUrl()) . '/' . $name;
+        }
+        if ($image->ext() === 'gif' && ImageSizer::imageIsAnimatedGif($image->filename())) {
+            return $image->httpUrl(); // a copy would lose the animation
+        }
+        $copy = $image->size($width, 0, ['upscaling' => false, 'quality' => EmailImage::QUALITY, 'suffix' => 'fnl', 'webpAdd' => false]);
+        return $copy->httpUrl();
+    }
+
+    /**
+     * @param Page $page
+     * @return array field => [label, [id => Pageimage]], the images of all items of a repeater together
+     */
+    protected function findPageImages(Page $page): array
+    {
+        if (!$this->isPageReadable($page) || $page->secureFiles()) {
+            return []; // subscribers could not load protected files
+        }
+        $result = [];
+        foreach ($this->getPageFields($page, fn(Fieldtype $type): bool => $type instanceof FieldtypeImage) as $name => [$field, , $owner, $group, $groupLabel]) {
+            if ($owner !== $page && $owner->secureFiles()) {
+                continue;
+            }
+            $images = [];
+            foreach ($owner->getUnformatted($field->name) ?: [] as $image) {
+                if ($image instanceof Pageimage && in_array(strtolower($image->ext()), EmailImage::FORMATS, true) && is_file($image->filename())) {
+                    $images[$name . ':' . $image->basename()] = $image;
+                }
+            }
+            if ($images) {
+                $result[$group] = [$groupLabel, ($result[$group][1] ?? []) + $images];
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Editors of newsletters may crop and describe the uploaded images in the page editor, if they can use it at all
+     * @param HookEvent $event
+     */
+    protected function hookImagesEditable(HookEvent $event): void
+    {
+        $user = $this->wire('user');
+        if (!$event->return && $this->ownImages()->isOwn($event->object) && $user->hasPermission(self::PERMISSION) && $user->hasPermission('page-edit')) {
+            $event->return = true;
+        }
+    }
+
+    /** May the current user see this page? */
+    protected function isPageReadable(Page $page): bool
+    {
+        if ($page instanceof RepeaterPage) { // the page that contains the repeater decides
+            return !$page->isUnpublished() && $this->isPageReadable($page->getForPageRoot());
+        }
+        if ($this->ownImages()->isOwn($page)) {
+            return $this->wire('user')->hasPermission(self::PERMISSION);
+        }
+        return $page->id && ($page->viewable() || $page->editable());
+    }
+
+    /**
+     * Fields of a page that the current user may see, in the order of the page editor. The fields of repeaters
+     * (Repeater, Repeater Matrix, Fieldset (Page)) are listed for every published item.
+     * @param Page $page
+     * @param callable $filter gets the Fieldtype and whether the field is in a repeater
+     * @param array $parent for repeaters: path, label, path and label without the items
+     * @return array path => [field, label, page or item with the value, path without items, label without items],
+     * the path is e.g. "body" or "blocks.1234.body"
+     */
+    protected function getPageFields(Page $page, callable $filter, array $parent = ['', '', '', '']): array
+    {
+        $result = [];
+        [$path, $prefix, $group, $groupPrefix] = $parent;
+        foreach ($page->template->fieldgroup as $field) {
+            $field = $page->template->fieldgroup->getFieldContext($field) ?: $field; // label of this template
+            if (!$field->type || !$field->viewable($page)) {
+                continue;
+            }
+            $name = $field->name;
+            $label = (string)$field->getLabel() ?: $name;
+            if ($filter($field->type, $path !== '')) {
+                $result[$path . $name] = [$field, $prefix . $label, $page, $group . $name, $groupPrefix . $label];
+            } elseif ($field->type instanceof FieldtypeRepeater) {
+                $value = $page->getUnformatted($name);
+                $number = 0;
+                foreach ($value instanceof RepeaterPage ? [$value] : ($value ?: []) as $item) { // a fieldset is a single item
+                    if (!$item instanceof RepeaterPage || !$item->id || $item->isUnpublished()) {
+                        continue;
+                    }
+                    $number++;
+                    $itemLabel = $label . ($value instanceof RepeaterPage ? '' : ' ' . $number . $this->getMatrixLabel($field, $item));
+                    $result += $this->getPageFields($item, $filter, [$path . $name . '.' . $item->id . '.', $prefix . $itemLabel . ': ',
+                        $group . $name . '.', $groupPrefix . $label . ': ']);
+                }
+            }
+        }
+        return $result;
+    }
+
+    /** Type of an item of a Repeater Matrix, e.g. " (Quote)" */
+    protected function getMatrixLabel(Field $field, RepeaterPage $item): string
+    {
+        $label = $field->type->className() === 'FieldtypeRepeaterMatrix' && method_exists($item, 'matrix') ? $item->matrix('label') : '';
+        return is_string($label) && $label !== '' ? ' (' . $label . ')' : '';
+    }
+
+    /**
+     * @param array $newsletter
+     * @return Page|null null if no page was chosen or it does not exist any more
+     */
+    public function getLinkedPage(array $newsletter): ?Page
+    {
+        $page = $newsletter['page_id'] ? $this->wire('pages')->get((int)$newsletter['page_id']) : null;
+        return $page && $page->id ? $page : null;
+    }
+
+    /**
+     * Recipient with sample data for the preview and the test email
+     * @param string $email
+     * @param int $languageId 0: language of the current user
+     * @return array
+     */
+    protected function sampleRecipient(string $email, int $languageId = 0): array
+    {
+        $names = (string)$this->get('nameFields') !== '';
+        return ['email' => $email, 'firstname' => $names ? $this->_('Jane') : '', 'lastname' => $names ? $this->_('Doe') : '',
+            'gender' => (string)$this->get('askGender') !== '' ? Rules::FEMALE : '',
+            'language_id' => $languageId ?: ($this->wire('languages') ? (int)$this->wire('user')->language?->id : 0)];
+    }
+
+    /**
+     * Send a newsletter once with sample data, to check how it looks. Nothing is stored.
+     * @param array $newsletter
+     * @param string $to
+     * @param int $languageId 0: language of the current user
+     * @return bool
+     */
+    public function ___sendTestNewsletter(array $newsletter, string $to, int $languageId = 0): bool
+    {
+        $to = (string)$this->wire('sanitizer')->email($to);
+        if ($to === '') {
+            return false;
+        }
+        $mail = $this->createNewsletterMail($newsletter, $this->sampleRecipient($to, $languageId), $this->linkUrl(self::UNSUBSCRIBE_PARAM, self::SAMPLE_TOKEN) . self::LINK_ANCHOR, $this->sampleEditUrl());
+        $mail->subject('[' . $this->_('TEST') . '] ' . $mail->subject);
+        $sent = (bool)$mail->send();
+        if ($sent && !empty($newsletter['id'])) {
+            $this->newsletters()->saveTested((int)$newsletter['id'], NewsletterCheck::hash($newsletter));
+        }
+        return $sent;
+    }
+
+    /**
+     * The newsletter as it arrives: rendered exactly like the email, but not sent
+     * @param array $newsletter
+     * @return string HTML document
+     */
+    public function renderNewsletterPreview(array $newsletter, int $languageId = 0): string
+    {
+        return $this->renderMail($this->createNewsletterMail($newsletter, $this->sampleRecipient((string)$this->wire('user')->email ?: 'jane.doe@example.com', $languageId),
+            $this->linkUrl(self::UNSUBSCRIBE_PARAM, self::SAMPLE_TOKEN) . self::LINK_ANCHOR, $this->sampleEditUrl()));
+    }
+
+    /** Link of tests and previews: it belongs to nobody */
+    protected function sampleEditUrl(): string
+    {
+        return $this->get('selfService') ? $this->linkUrl(self::EDIT_PARAM, self::SAMPLE_TOKEN) . self::LINK_ANCHOR : '';
+    }
+
+    /**
+     * The newsletter for the link "View in browser": without personal data and without an unsubscribe link, because
+     * the link may be passed on
+     * @param array $newsletter
+     * @param int $languageId
+     * @return string HTML document
+     */
+    public function ___renderBrowserView(array $newsletter, int $languageId = 0): string
+    {
+        $mail = $this->createNewsletterMail($newsletter, ['email' => '', 'language_id' => $languageId], '');
+        $title = '<title>' . $this->wire('sanitizer')->entities((string)$mail->subject) . '</title>';
+        // the email templates leave it empty
+        return preg_replace_callback('#<title>\s*</title>#i', fn(): string => $title, $this->renderMail($mail), 1);
+    }
+
+    /**
+     * HTML of an email in its email template
+     */
+    protected function renderMail(WireMail $mail): string
+    {
+        $html = '';
+        // after the hook of FrontendForms that renders the email template (priority 100), instead of sending
+        $mail->addHookBefore('send', function (HookEvent $event) use (&$html): void {
+            $html = (string)$event->object->bodyHTML;
+            $event->replace = true;
+            $event->return = 0;
+        }, ['priority' => 900]);
+        $mail->send();
+        return $html;
+    }
+
+    /**
+     * Address of a newsletter in the browser, the same for all recipients with this language
+     * @param int $newsletterId
+     * @param int $languageId 0: default language
+     * @return string
+     */
+    public function getBrowserUrl(int $newsletterId, int $languageId = 0): string
+    {
+        return $this->linkUrl(self::VIEW_PARAM, Rules::viewToken($newsletterId, $languageId, $this->getSecretKey()));
+    }
+
+    /**
+     * Output the newsletter of a link "View in browser" instead of the page
+     * @return void
+     */
+    protected function handleBrowserView(): void
+    {
+        [$id, $languageId] = Rules::readViewToken($this->getLinkToken(self::VIEW_PARAM), $this->getSecretKey()) ?? [0, 0];
+        $newsletter = $id ? $this->newsletters()->find($id) : null;
+        if (!$newsletter) {
+            return; // deleted: renderLink() says so
+        }
+        $html = $this->renderBrowserView($newsletter, $languageId);
+        header('Content-Type: text/html; charset=utf-8');
+        // the text comes from the editor, but it never needs scripts or forms
+        header("Content-Security-Policy: default-src 'none'; img-src * data:; style-src * 'unsafe-inline'; font-src *; base-uri 'none'; form-action 'none'");
+        header('X-Content-Type-Options: nosniff');
+        echo $html;
+        exit;
+    }
+
+    /**
+     * Run a callback in a language: translations of the module and page URLs use it
+     * @param int $languageId 0 or unknown: the default language
+     * @param callable $callback
+     * @return mixed the return value of the callback
+     */
+    protected function inLanguage(int $languageId, callable $callback): mixed
+    {
+        $languages = $this->wire('languages');
+        if (!$languages) {
+            return $callback();
+        }
+        $user = $this->wire('user');
+        $language = $languageId ? $languages->get($languageId) : null;
+        $before = $user->language;
+        $user->language = $language && $language->id ? $language : $languages->getDefault();
+        try {
+            return $callback();
+        } finally {
+            $user->language = $before;
+        }
+    }
+
+    // ------------------------------------------------------------------ sender
+
+    /**
+     * Sender address of all emails
+     * @return string
+     */
+    public function getSenderEmail(): string
+    {
+        $config = $this->wire('config');
+        return (string)$this->wire('sanitizer')->email((string)$this->get('senderEmail'))
+            ?: (string)$this->wire('sanitizer')->email((string)$config->adminEmail)
+            ?: 'noreply@' . preg_replace(['/^www\./', '/:\d+$/'], '', (string)$config->httpHost);
+    }
+
+    // ------------------------------------------------------------------ data protection requests (access and deletion)
+
+    /**
+     * May this user answer data protection requests? Superusers, and editors of the newsletter who also have the
+     * permission fnl-privacy.
+     * @param User|null $user default: the current user
+     * @return bool
+     */
+    public function canHandlePrivacyRequests(?User $user = null): bool
+    {
+        $user ??= $this->wire('user');
+        return $user->isSuperuser() || ($user->hasPermission(self::PERMISSION) && $user->hasPermission(self::PRIVACY_PERMISSION));
+    }
+
+    /**
+     * Create the permission for data protection requests (install and update)
+     * @return void
+     */
+    protected function installPrivacyPermission(): void
+    {
+        $permissions = $this->wire('permissions');
+        if (!$permissions || $permissions->get(self::PRIVACY_PERMISSION)->id) {
+            return;
+        }
+        $permission = $permissions->add(self::PRIVACY_PERMISSION);
+        $permission->title = $this->_('Answer data protection requests of the newsletter (FrontendNewsletter)');
+        $permissions->save($permission);
+    }
+
+    /**
+     * Hash of an email address for the log: proves that a request was answered without storing the address
+     * @param string $email
+     * @return string
+     */
+    public function privacyHash(string $email): string
+    {
+        return substr(hash_hmac('sha256', 'privacy:' . Rules::normalizeEmail($email), $this->getSecretKey()), 0, 16);
+    }
+
+    /**
+     * All stored data of an email address in all lists, prepared for the display and the answer
+     * @param string $email
+     * @return array list of ['title' => string, 'row' => array, 'rows' => [[label, value], ...]] (one per subscription)
+     */
+    public function ___getPrivacyRequestData(string $email): array
+    {
+        $titles = array_column($this->getLists(), 'title', 'id');
+        return array_map(fn(array $row): array => [
+            'title' => sprintf($this->_('Newsletter "%s"'), $titles[(int)$row['list_id']] ?? (string)$row['list_id']),
+            'row' => $row,
+            'rows' => $this->privacyDataRows($row),
+        ], $this->subscribers()->findAllByEmail($email));
+    }
+
+    /**
+     * The stored data of one subscription as label and value (only what is stored)
+     * @param array $row
+     * @return array [[label, value], ...]
+     */
+    public function privacyDataRows(array $row): array
+    {
+        $date = fn(?string $value): string => $value ? date('d.m.Y H:i', (int)strtotime($value)) : '';
+        $status = (string)$row['status'];
+        $rows = [
+            [$this->_('Email address'), (string)$row['email']],
+            [$this->_('Salutation'), $this->getGenderText((string)$row['gender'])],
+            [$this->_('First name'), (string)$row['firstname']],
+            [$this->_('Last name'), (string)$row['lastname']],
+            [$this->_('Language'), $this->getLanguageTitles()[(int)$row['language_id']] ?? ''],
+            [$this->_('Status'), match ($status) {
+                SubscriberRepository::STATUS_ACTIVE => $this->_('subscribed'),
+                SubscriberRepository::STATUS_UNSUBSCRIBED => $this->_('unsubscribed'),
+                default => $this->_('not confirmed'),
+            }],
+            [$this->_('Registered on'), $date($row['requested_at'])],
+            [$this->_('Email address confirmed on'), $date($row['confirmed_at']) ?: $this->_('not confirmed')],
+            [$this->_('Unsubscribed on'), $date($row['unsubscribed_at'])],
+            [$this->_('Newsletters not sent to you yet'), implode("\n", $this->waitingNewsletters($row))],
+        ];
+        return array_values(array_filter($rows, fn(array $pair): bool => trim((string)$pair[1]) !== ''));
+    }
+
+    /**
+     * Subjects of the newsletters that are still in the queue for a subscription
+     * @param array $row
+     * @return string[]
+     */
+    protected function waitingNewsletters(array $row): array
+    {
+        $subjects = array_map(fn(int $id): string => (string)($this->newsletters()->find($id)['subject'] ?? ''), $this->queue()->newslettersOf((int)$row['id']));
+        return array_values(array_filter($subjects, fn(string $subject): bool => $subject !== ''));
+    }
+
+    /**
+     * Answer to a data protection request (Art. 15 GDPR) as PDF: the stored data and the data protection notice
+     * @param string $email
+     * @param array|null $entries default: getPrivacyRequestData()
+     * @param bool $compress only for tests
+     * @param array|false|null $fonts see PdfDocument
+     * @return string
+     */
+    public function buildPrivacyReport(string $email, ?array $entries = null, bool $compress = true, array|false|null $fonts = null): string
+    {
+        foreach (['TrueTypeFont', 'PdfDocument', 'PrivacyReport'] as $class) {
+            require_once __DIR__ . '/src/' . $class . '.php';
+        }
+        $entries ??= $this->getPrivacyRequestData($email);
+        $notice = PrivacyReport::blocksFromHtml($this->renderPrivacyNotice(false));
+        $texts = [
+            'title' => $this->_('Information about the stored data'),
+            'heading' => sprintf($this->_('Newsletter of %s: stored data'), $this->getOperatorName()),
+            'intro' => $this->_('You asked which personal data we store about you. Below you find all data of your email address from our newsletter, and after it the data protection notice with the purposes, the legal bases, the recipients, the storage period and your rights.'),
+            'email' => $this->_('Email address'),
+            'created' => $this->_('Created'),
+            'data' => $this->_('Your data per newsletter'),
+            'none' => $this->_('No data is stored for this email address.'),
+            'notice' => $this->_('Data protection notice'),
+            'page' => $this->_('Page %1$d of %2$d'),
+        ];
+        $sections = array_map(fn(array $entry): array => ['title' => $entry['title'], 'rows' => $entry['rows']], $entries);
+        return PrivacyReport::pdf($sections, $notice, $texts, Rules::normalizeEmail($email), date('d.m.Y H:i'), $compress, $fonts);
+    }
+
+    /**
+     * The stored data as JSON (data portability, Art. 20 GDPR)
+     * @param string $email
+     * @param array|null $entries
+     * @return string
+     */
+    public function buildPrivacyJson(string $email, ?array $entries = null): string
+    {
+        $entries ??= $this->getPrivacyRequestData($email);
+        $languages = $this->getLanguageTitles();
+        $data = ['email' => Rules::normalizeEmail($email), 'created' => date('c'), 'newsletters' => []];
+        foreach ($entries as $entry) {
+            $row = $entry['row'];
+            $data['newsletters'][] = array_filter([
+                'newsletter' => $entry['title'],
+                'email' => $row['email'],
+                'gender' => $this->getGenderText((string)$row['gender']),
+                'firstname' => $row['firstname'],
+                'lastname' => $row['lastname'],
+                'language' => $languages[(int)$row['language_id']] ?? '',
+                'status' => $row['status'],
+                'requested_at' => $row['requested_at'],
+                'confirmed_at' => $row['confirmed_at'],
+                'unsubscribed_at' => $row['unsubscribed_at'],
+                'not_sent_yet' => $this->waitingNewsletters($row),
+            ], fn(mixed $value): bool => $value !== null && $value !== '' && $value !== []);
+        }
+        return json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Name of the operator for texts: the first line of the operator, otherwise the sender name or the domain
+     * @return string
+     */
+    protected function getOperatorName(): string
+    {
+        return trim(strtok($this->getPrivacyContact('operator') . "\n", "\r\n") ?: '') ?: (trim((string)$this->get('senderName')) ?: (string)$this->wire('config')->httpHost);
+    }
+
+    /**
+     * Name of the attached and downloaded files without extension
+     * @return string
+     */
+    public function getPrivacyFilename(): string
+    {
+        return $this->wire('sanitizer')->filename($this->_('data-newsletter'));
+    }
+
+    /**
+     * Subject and text of the email with the answer to a data protection request (in the current language)
+     * @return array [subject, body]
+     */
+    public function getPrivacyMailTexts(): array
+    {
+        $officer = $this->isOfficerOperator() ? '' : str_replace("\r\n", "\n", $this->getPrivacyContact('privacyofficer'));
+        $operator = str_replace("\r\n", "\n", $this->getPrivacyContact('operator'));
+        return [
+            $this->_('Your request: your data from our newsletter'),
+            $this->_("Hello,\n\nas requested, you find attached all personal data that we store about your email address from our newsletter, as PDF file and as JSON file (machine-readable).\n\nThe PDF also contains the data protection notice with the purposes, the legal bases, the recipients, the storage period and your rights.\n\nIf you have questions or want your data to be deleted, simply reply to this email.\n\nKind regards")
+                . ($officer !== '' ? "\n\n" . $this->_('Data protection officer:') . "\n" . $officer : ($operator !== '' ? "\n\n" . $operator : '')),
+        ];
+    }
+
+    /**
+     * Subject and text in the language in which the email is sent (the language of the first subscription)
+     * @param string $email
+     * @return array [subject, text]
+     */
+    public function getPrivacyMailTextsFor(string $email): array
+    {
+        return $this->inLanguage($this->privacyLanguage($email), fn(): array => $this->getPrivacyMailTexts());
+    }
+
+    protected function privacyLanguage(string $email): int
+    {
+        $rows = $this->subscribers()->findAllByEmail($email);
+        return $rows ? (int)$rows[0]['language_id'] : (int)($this->wire('languages') ? $this->wire('user')->language->id : 0);
+    }
+
+    /**
+     * Send the answer to a data protection request to the email address: PDF and JSON as attachments,
+     * in the language of the first subscription
+     * @param string $email
+     * @param string $subject subject changed by the admin for this email ('' = default text)
+     * @param string $body text changed by the admin for this email ('' = default text)
+     * @return bool
+     */
+    public function ___sendPrivacyReport(string $email, string $subject = '', string $body = ''): bool
+    {
+        $email = Rules::normalizeEmail($email);
+        $subject = trim($subject);
+        $body = trim($body);
+        $count = 0;
+        $sent = $this->inLanguage($this->privacyLanguage($email), function () use ($email, $subject, $body, &$count): bool {
+            $entries = $this->getPrivacyRequestData($email);
+            $count = count($entries);
+            $files = [];
+            try {
+                foreach (['pdf' => $this->buildPrivacyReport($email, $entries), 'json' => $this->buildPrivacyJson($email, $entries)] as $type => $content) {
+                    $file = (string)tempnam(sys_get_temp_dir(), 'fnl');
+                    $files[$file] = $this->getPrivacyFilename() . '.' . $type;
+                    if (file_put_contents($file, $content) !== strlen($content)) {
+                        return false; // never without the data
+                    }
+                }
+                [$defaultSubject, $defaultBody] = $this->getPrivacyMailTexts();
+                return $this->sendMail($email, $subject !== '' ? $subject : $defaultSubject, $body !== '' ? $body : $defaultBody, $this->_('Your data'), [], [], $files);
+            } finally {
+                foreach (array_keys($files) as $file) {
+                    @unlink($file);
+                }
+            }
+        });
+        $this->logPrivacyRequest($email, sprintf('information %s (%d entries%s)', $sent ? 'sent by email' : 'could not be sent', $count, $subject !== '' || $body !== '' ? ', text changed' : ''));
+        return $sent;
+    }
+
+    /**
+     * Delete the data of an email address in the chosen lists (Art. 17 GDPR)
+     * @param string $email
+     * @param int[]|null $ids only these subscriptions (default: all)
+     * @return int number of deleted subscriptions
+     */
+    public function ___erasePrivacyData(string $email, ?array $ids = null): int
+    {
+        $deleted = 0;
+        foreach ($this->subscribers()->findAllByEmail($email) as $row) {
+            if (($ids === null || in_array((int)$row['id'], $ids, true)) && $this->subscribers()->delete((int)$row['id'])) {
+                $deleted++;
+            }
+        }
+        $this->queue()->deleteInactive(); // also the emails that have not been sent yet
+        $this->logPrivacyRequest($email, sprintf('data deleted (%d entries)', $deleted));
+        return $deleted;
+    }
+
+    /**
+     * Record a data protection request in the log, with a code instead of the email address
+     * @param string $email
+     * @param string $text
+     * @return void
+     */
+    public function logPrivacyRequest(string $email, string $text): void
+    {
+        $this->wire('log')->save(self::LOG, sprintf('Data protection request %s: %s by %s.', $this->privacyHash($email), $text, (string)$this->wire('user')->name));
+    }
+
+    // ------------------------------------------------------------------ salutation and logged-in users
+
+    /**
+     * Salutation for the emails in the current language
+     * @param string $gender stored value
+     * @return string '' if unknown or if it is no salutation, e.g. "Divers"
+     */
+    public function ___getSalutation(string $gender): string
+    {
+        $text = $this->getGenderText($gender);
+        return match (true) {
+            // own entries like "Mrs" as they are, but not "female"
+            in_array($gender, [Rules::FEMALE, Rules::MALE], true) && preg_match('/^(frau|fr|miss|ms|mrs|herr|hr|mister|mr)\.?$/iu', $text) => $text,
+            Rules::gender($text) === Rules::FEMALE => $this->_('Ms'), // also for an option like "female"
+            Rules::gender($text) === Rules::MALE => $this->_('Mr'),
+            Rules::isNeutralGender($text, $this->getNotSpecifiedText()) => '',
+            default => $text,
+        };
+    }
+
+    /**
+     * Stored value of the salutation as text in the current language, as it was chosen in the form
+     * @param string $gender
+     * @return string
+     */
+    public function getGenderText(string $gender): string
+    {
+        if ($gender === Rules::FEMALE || $gender === Rules::MALE) {
+            return $this->getSalutations()[$gender] ?? ($gender === Rules::FEMALE ? $this->_('Ms') : $this->_('Mr'));
+        }
+        if (str_starts_with($gender, 't:')) {
+            return substr($gender, 2);
+        }
+        if (preg_match('/^o(\d+)-(\d+)$/', $gender, $match)) {
+            $field = $this->wire('fields')->get((int)$match[1]);
+            foreach ($field && $field->type instanceof FieldtypeOptions ? $field->type->getOptions($field) : [] as $option) {
+                if ((int)$option->id === (int)$match[2]) {
+                    return Rules::plainText((string)$option->getTitle());
+                }
+            }
+        } elseif (preg_match('/^p(\d+)$/', $gender, $match)) {
+            $page = $this->wire('pages')->get((int)$match[1]);
+            return $page->id ? Rules::plainText((string)$page->get('title|name')) : '';
+        }
+        return '';
+    }
+
+    /**
+     * The field of the user template for the gender, if it is one with a selection
+     * @return Field|null
+     */
+    protected function getGenderSelection(): ?Field
+    {
+        $name = (string)$this->get('userGenderField');
+        $field = $name !== '' ? $this->wire('fields')->get($name) : null;
+        return $field && ($field->type instanceof FieldtypeOptions || $field->type instanceof FieldtypePage) ? $field : null;
+    }
+
+    /**
+     * Selection of the salutation in the form: the options of the chosen field of the user template, otherwise the
+     * list of the module configuration. Without options like "Divers" or "Not specified", see getNotSpecifiedText().
+     * @return array stored value => text in the current language
+     */
+    public function ___getGenderOptions(): array
+    {
+        $options = [];
+        $field = $this->getGenderSelection();
+        if ($field && $field->type instanceof FieldtypeOptions) {
+            foreach ($field->type->getOptions($field) as $option) {
+                if (!$this->isNeutralGender(fn(): string => (string)$option->getTitle())) {
+                    $options['o' . $field->id . '-' . $option->id] = Rules::plainText((string)$option->getTitle());
+                }
+            }
+        } elseif ($field) {
+            $user = $this->wire('users')->getGuestUser(); // the selection of a user without own pages
+            $inputfield = $field->getInputfield($user, $field);
+            $pages = $inputfield instanceof InputfieldPage ? $inputfield->getSelectablePages($user) : null;
+            foreach ($pages ?: [] as $page) {
+                if (!$this->isNeutralGender(fn(): string => (string)$page->get('title|name'))) {
+                    $options['p' . $page->id] = Rules::plainText((string)$page->get('title|name'));
+                }
+            }
+        }
+        return $options ?: ($this->getSalutations() ?: [Rules::FEMALE => $this->_('Ms'), Rules::MALE => $this->_('Mr')]);
+    }
+
+    /**
+     * Option of the form for everybody who does not want to choose a salutation
+     * @return string
+     */
+    public function getNotSpecifiedText(): string
+    {
+        return trim($this->getConfigLanguageValue('notSpecified')) ?: $this->_('Not specified');
+    }
+
+    /**
+     * The list "Salutations" of the module configuration in the current language, otherwise the one of the module
+     * @return array stored value => text
+     */
+    protected function getSalutations(): array
+    {
+        return Rules::salutations(trim($this->getConfigLanguageValue('salutations')) ?: $this->getDefaultSalutations(), $this->getNotSpecifiedText());
+    }
+
+    /**
+     * Is a text no salutation in one of the languages of the website, e.g. "Divers" or "Not specified"?
+     * @param callable $text returns the text in the current language
+     * @return bool
+     */
+    protected function isNeutralGender(callable $text): bool
+    {
+        if (Rules::isNeutralGender((string)$text(), $this->getNotSpecifiedText())) {
+            return true;
+        }
+        foreach ($this->wire('languages') ?: [] as $language) {
+            $neutral = $this->inLanguage((int)$language->id, function () use ($text): bool {
+                $value = trim((string)$text());
+                return $value !== '' && Rules::isNeutralGender($value, $this->getNotSpecifiedText());
+            });
+            if ($neutral) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    protected function getDefaultSalutations(): string
+    {
+        return implode("\n", [$this->_('Ms'), $this->_('Mr')]);
+    }
+
+    /**
+     * Label of the salutation in the form: the one of the chosen field, otherwise null
+     * @return string|null
+     */
+    public function getGenderLabel(): ?string
+    {
+        $field = $this->getGenderSelection();
+        return $field ? (Rules::plainText((string)$field->getLabel()) ?: null) : null;
+    }
+
+    /**
+     * Value to store for a value of the form or a text, e.g. from an import file
+     * @param string $text
+     * @param array|null $options see getGenderOptions()
+     * @return string '' if there is no such option
+     */
+    public function getGenderKey(string $text, ?array $options = null): string
+    {
+        $text = trim($text);
+        $options ??= $this->getGenderOptions();
+        if ($text === '' || isset($options[$text])) {
+            return $text;
+        }
+        foreach ($options as $key => $label) {
+            if (mb_strtolower($label, 'UTF-8') === mb_strtolower($text, 'UTF-8')) {
+                return (string)$key;
+            }
+        }
+        $gender = Rules::gender($text);
+        foreach ($gender !== '' ? $options : [] as $key => $label) {
+            if (Rules::gender($label) === $gender) {
+                return (string)$key; // e.g. "w" in the file and the option "Frau"
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Data of the logged-in user that is filled in the form. The fields of the user template are chosen in the
+     * module configuration. Nothing is stored before the user sends the form.
+     * @return array{email: string, gender: string, firstname: string, lastname: string} empty strings for guests
+     */
+    public function ___getUserData(): array
+    {
+        $data = ['email' => '', 'gender' => '', 'firstname' => '', 'lastname' => ''];
+        $user = $this->wire('user');
+        if (!$user || !$user->isLoggedin()) {
+            return $data;
+        }
+        $data['email'] = (string)$this->wire('sanitizer')->email((string)$user->email);
+        foreach (['firstname' => 'userFirstnameField', 'lastname' => 'userLastnameField', 'gender' => 'userGenderField'] as $name => $setting) {
+            $field = trim((string)$this->get($setting));
+            if ($field === '' || !$user->hasField($field)) {
+                continue;
+            }
+            $texts = $this->fieldTexts($user->get($field));
+            if ($name === 'gender') {
+                $options = $this->getGenderOptions();
+                foreach ($texts as $text) {
+                    $data['gender'] = $data['gender'] ?: $this->getGenderKey(Rules::plainText($text), $options);
+                }
+                if ($data['gender'] === '' && trim($texts[0] ?? '') !== '' && $this->isNeutralGender(fn(): string => $this->fieldTexts($user->get($field))[0] ?? '')) {
+                    $data['gender'] = Rules::NOT_SPECIFIED; // e.g. "Divers"
+                }
+            } else {
+                $text = preg_replace('/\s+/u', ' ', Rules::plainText(strip_tags($texts[0] ?? ''))) ?? '';
+                $data[$name] = mb_substr(trim($text), 0, 128);
+            }
+        }
+        return $data;
+    }
+
+    /**
+     * Value of a field as text: a text, the title and the value of an option, or the title and the name of a page
+     * @param mixed $value
+     * @return string[]
+     */
+    protected function fieldTexts(mixed $value): array
+    {
+        if ($value instanceof WireArray) {
+            $value = $value->first();
+        }
+        if ($value instanceof Page) {
+            return $value->id ? [(string)$value->get('title'), $value->name] : [];
+        }
+        if ($value instanceof SelectableOption) {
+            return [(string)$value->getTitle(), (string)$value->value];
+        }
+        return is_scalar($value) || $value instanceof \Stringable ? [(string)$value] : [];
+    }
+
+    /**
+     * Fields of the user template that can be chosen in the module configuration. For the names only text fields.
+     * For the gender options, page references with a single page and text fields in this order, but fields with a
+     * name like "gender" or "anrede" first.
+     * @param bool $gender
+     * @return array name => label (name)
+     */
+    protected function getUserFields(bool $gender): array
+    {
+        $found = [];
+        $config = $this->wire('config');
+        foreach ($config->userTemplateIDs ?: [$config->userTemplateID] as $id) {
+            $template = $this->wire('templates')->get((int)$id);
+            foreach ($template ? $template->fieldgroup : [] as $field) {
+                $type = $field->type;
+                $rank = match (true) {
+                    // only real text fields: textarea, email, URL and page title are derived from FieldtypeText too
+                    $type && in_array($type->className(), ['FieldtypeText', 'FieldtypeTextLanguage'], true) => 3,
+                    !$gender || in_array($field->name, ['roles', 'language'], true) => 0,
+                    $type instanceof FieldtypeOptions => 1,
+                    $type instanceof FieldtypePage && (int)$field->get('derefAsPage') !== FieldtypePage::derefAsPageArray => 2,
+                    default => 0,
+                };
+                if (!$rank) {
+                    continue;
+                }
+                if ($gender && preg_match('/gender|geschlecht|anrede|salutation/i', $field->name)) {
+                    $rank -= 10;
+                }
+                $label = Rules::plainText((string)$field->getLabel());
+                $found[$rank][$field->name] = $label !== '' && $label !== $field->name ? $label . ' (' . $field->name . ')' : $field->name;
+            }
+        }
+        ksort($found);
+        return array_merge([], ...array_values($found));
+    }
+
+    // ------------------------------------------------------------------ sending
+
+    public function queue(): QueueRepository
+    {
+        return $this->queue ??= new QueueRepository($this->wire('database'));
+    }
+
+    // ------------------------------------------------------------------ check before the sending
+
+    /**
+     * Check a newsletter before it is sent
+     * @param array $newsletter saved newsletter with id
+     * @param array|null $links result of checkLinks(), null: not checked
+     * @return array list of ['type' => NewsletterCheck::ERROR|WARNING|OK, 'text' => plain text]
+     */
+    public function ___checkNewsletter(array $newsletter, ?array $links = null): array
+    {
+        $result = [];
+        $add = function (string $type, string $text) use (&$result): void {
+            $result[] = ['type' => $type, 'text' => $text];
+        };
+        $contentErrors = $this->contentErrors($newsletter);
+        foreach ($contentErrors as $text) {
+            $add(NewsletterCheck::ERROR, $text);
+        }
+        if (!$contentErrors) {
+            $add(NewsletterCheck::OK, $this->_('Subject and text are filled in'));
+        }
+        $count = $this->subscribers()->countRecipients($newsletter['list_ids']);
+        $count ? $add(NewsletterCheck::OK, sprintf($count === 1 ? $this->_('%d active subscriber') : $this->_('%d active subscribers'), $count))
+            : $add(NewsletterCheck::ERROR, $this->_('There are no active subscribers in the chosen list'));
+
+        $tested = (string)($newsletter['tested_hash'] ?? '');
+        match (true) {
+            $tested === '' => $add(NewsletterCheck::WARNING, $this->_('No test email has been sent yet')),
+            $tested !== NewsletterCheck::hash($newsletter) => $add(NewsletterCheck::WARNING, $this->_('No test email has been sent since the last change')),
+            default => $add(NewsletterCheck::OK, $this->_('Test email sent')),
+        };
+
+        $page = $this->getLinkedPage($newsletter);
+        if ($page && !$page->isPublic()) {
+            $add(NewsletterCheck::WARNING, sprintf($this->_('The page "%s" is not public. The button to it is left out until visitors can open the page.'), $page->get('title|name')));
+        }
+        foreach ($this->checkTranslations($newsletter) as $text) {
+            $add(NewsletterCheck::WARNING, $text);
+        }
+        $versions = $this->newsletterVersions($newsletter);
+        foreach ($versions as $version) {
+            foreach ($this->checkVersion($version) as $text) {
+                $add(NewsletterCheck::WARNING, (count($versions) > 1 ? $version['language'] . ': ' : '') . $text);
+            }
+        }
+        foreach ($links ?? [] as $url => $state) {
+            if ($state !== LinkChecker::OK) {
+                $add(NewsletterCheck::WARNING, sprintf($this->linkProblem((string)$state), $url));
+            }
+        }
+        if ($links && !array_diff($links, [LinkChecker::OK])) {
+            $add(NewsletterCheck::OK, sprintf($this->_('All links can be opened (%d)'), count($links)));
+        }
+        return $result;
+    }
+
+    /**
+     * Without subject and text a newsletter is never sent
+     * @param array $newsletter
+     * @return string[]
+     */
+    protected function contentErrors(array $newsletter): array
+    {
+        return array_values(array_filter([
+            trim((string)$newsletter['subject']) === '' ? $this->_('The subject is missing') : '',
+            !Rules::hasContent((string)$newsletter['body']) ? $this->_('The text is missing') : '',
+        ]));
+    }
+
+    /**
+     * Languages without a complete translation
+     * @param array $newsletter
+     * @return string[]
+     */
+    protected function checkTranslations(array $newsletter): array
+    {
+        $languages = $this->getLanguageTitles();
+        $result = [];
+        $counts = count($languages) > 1 ? $this->subscribers()->countLanguages($newsletter['list_ids']) : [];
+        foreach (array_slice($languages, 1, null, true) as $id => $title) { // the first one is the default language
+            $data = array_map(fn(mixed $text): string => trim((string)$text), $newsletter['translations'][$id] ?? []);
+            $count = $counts[$id] ?? 0;
+            if (!Rules::hasContent($data['body'] ?? '')) {
+                if ($count) {
+                    $result[] = sprintf($count === 1 ? $this->_('%1$s: the translation is missing. %2$d subscriber with this language gets the text in the default language.')
+                        : $this->_('%1$s: the translation is missing. %2$d subscribers with this language get the text in the default language.'), $title, $count);
+                } elseif (($data['subject'] ?? '') . ($data['link_text'] ?? '') !== '') {
+                    $result[] = sprintf($this->_('%s: the text is missing. These subscribers get the newsletter in the default language.'), $title);
+                }
+            } elseif (($data['subject'] ?? '') === '') {
+                $result[] = sprintf($this->_('%s: the subject is missing. The subject in the default language is used.'), $title);
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * The texts of a newsletter: the default language and every translation
+     * @param array $newsletter
+     * @return array list of ['language' => title, 'subject' => string, 'body' => string, 'link_text' => string]
+     */
+    protected function newsletterVersions(array $newsletter): array
+    {
+        $languages = $this->getLanguageTitles();
+        $versions = [['language' => (string)reset($languages)] + $newsletter];
+        foreach (array_slice($languages, 1, null, true) as $id => $title) {
+            $data = $newsletter['translations'][$id] ?? [];
+            if (Rules::hasContent((string)($data['body'] ?? ''))) {
+                $versions[] = ['language' => $title] + $data + ['subject' => '', 'link_text' => ''];
+            }
+        }
+        return $versions;
+    }
+
+    /**
+     * Placeholders and images of one language
+     * @param array $version
+     * @return string[]
+     */
+    protected function checkVersion(array $version): array
+    {
+        $result = [];
+        $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+        $unknown = array_unique([
+            ...NewsletterCheck::unknownPlaceholders($e((string)$version['subject']), ['gender', 'firstname', 'lastname', 'email']),
+            ...NewsletterCheck::unknownPlaceholders((string)$version['body'], array_keys($this->getNewsletterPlaceholders())),
+            ...NewsletterCheck::unknownPlaceholders($e((string)$version['link_text']), []),
+        ]);
+        if ($unknown) {
+            $result[] = sprintf($this->_('Unknown placeholder, it would appear like this in the email: %s'), implode(', ', $unknown));
+        }
+        $images = NewsletterCheck::images((string)$version['body']);
+        $missing = count(array_filter($images, NewsletterCheck::isUndescribed(...)));
+        if ($missing) {
+            $result[] = sprintf($missing === 1 ? $this->_('%d image without a description') : $this->_('%d images without a description'), $missing);
+        }
+        foreach (array_unique(array_column($images, 'src')) as $src) {
+            $size = $this->localFileSize($src);
+            if ($size >= NewsletterCheck::LARGE_IMAGE_BYTES) {
+                $result[] = sprintf($this->_('The image %1$s is very large (%2$s MB) and loads slowly on phones'), basename((string)parse_url($src, PHP_URL_PATH)),
+                    number_format($size / 1048576, 1, $this->_('.'), ''));
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * Size of an image of this website
+     * @param string $src
+     * @return int bytes, 0 for other websites and missing files
+     */
+    protected function localFileSize(string $src): int
+    {
+        $config = $this->wire('config');
+        $path = preg_replace('#^(https?:)?//' . preg_quote((string)$config->httpHost, '#') . '(?=/)#i', '', $src) ?? '';
+        $path = rawurldecode((string)strtok($path, '?#'));
+        if (!str_starts_with($path, $config->urls->files)) {
+            return 0;
+        }
+        $file = realpath($config->paths->files . substr($path, strlen($config->urls->files)));
+        $folder = realpath($config->paths->files);
+        return $file && $folder && str_starts_with($file, $folder . DIRECTORY_SEPARATOR) && is_file($file) ? (int)filesize($file) : 0;
+    }
+
+    /**
+     * Web addresses of a newsletter in all languages, with the linked page
+     * @param array $newsletter
+     * @return string[]
+     */
+    public function getNewsletterLinks(array $newsletter): array
+    {
+        $links = [];
+        foreach ($this->newsletterVersions($newsletter) as $version) {
+            array_push($links, ...NewsletterCheck::links(Rules::emailHtml((string)$version['body'], $this->siteUrl())));
+        }
+        $page = $this->getLinkedPage($newsletter);
+        if ($page && $page->isPublic()) {
+            $links[] = $page->httpUrl;
+        }
+        return array_values(array_unique($links));
+    }
+
+    /**
+     * Open every link of a newsletter once
+     * @param array $newsletter
+     * @return array|null url => LinkChecker::OK or the problem, null if the server cannot do it (PHP extension curl)
+     */
+    public function ___checkLinks(array $newsletter): ?array
+    {
+        if (!LinkChecker::isAvailable()) {
+            return null;
+        }
+        set_time_limit(120);
+        return (new LinkChecker((string)$this->wire('config')->httpHost))->check($this->getNewsletterLinks($newsletter));
+    }
+
+    /** Text for a link that could not be opened, with %s for the address */
+    protected function linkProblem(string $state): string
+    {
+        return match (true) {
+            $state === LinkChecker::INVALID => $this->_('Link without a complete address (https://...): %s'),
+            $state === LinkChecker::REDIRECTS => $this->_('Link with too many redirects: %s'),
+            $state === LinkChecker::UNCHECKED => $this->_('This link could not be checked: %s'),
+            in_array($state, ['404', '410'], true) => $this->_('A link leads nowhere, the page does not exist: %s'),
+            // many websites answer like this to programs, but not to visitors
+            in_array($state, ['401', '403', '405', '406', '429', '503', '999'], true) => $this->_('This website refuses the check, please open the link yourself: %s'),
+            ctype_digit($state) => str_replace('{status}', $state, $this->_('The page reports an error ({status}): %s')),
+            default => $this->_('A link cannot be reached: %s'),
+        };
+    }
+
+    /**
+     * Send a draft or a scheduled newsletter to all active subscribers of its lists: fills the queue, the cron job sends
+     * it in batches
+     * @param int $newsletterId
+     * @return int number of recipients, 0 if there are none or if it was already started
+     */
+    public function ___startSending(int $newsletterId): int
+    {
+        $repository = $this->newsletters();
+        $newsletter = $repository->find($newsletterId);
+        if (!$newsletter || $this->contentErrors($newsletter)) {
+            return 0;
+        }
+        $status = (string)$newsletter['status'];
+        // paused until the queue is complete: the cron job does not touch it
+        if (!in_array($status, [NewsletterRepository::STATUS_DRAFT, NewsletterRepository::STATUS_SCHEDULED], true)
+            || !$repository->changeStatus($newsletterId, $status, NewsletterRepository::STATUS_PAUSED)) {
+            return 0;
+        }
+        $newsletter = $repository->find($newsletterId);
+        $total = $this->queue()->fill($newsletterId, $newsletter['list_ids']);
+        if (!$total) {
+            $repository->changeStatus($newsletterId, NewsletterRepository::STATUS_PAUSED, NewsletterRepository::STATUS_DRAFT);
+            return 0;
+        }
+        $scheduled = $status === NewsletterRepository::STATUS_SCHEDULED; // maybe started by a cron job that does not know the address
+        $repository->saveStart($newsletterId, $total, $scheduled && $newsletter['base_url'] !== '' ? (string)$newsletter['base_url'] : $this->siteUrl());
+        $repository->changeStatus($newsletterId, NewsletterRepository::STATUS_PAUSED, NewsletterRepository::STATUS_SENDING);
+        $this->wire('log')->save(self::LOG, sprintf('Newsletter %d: sending to %d subscriber(s) started.', $newsletterId, $total));
+        return $total;
+    }
+
+    /**
+     * Plan the sending of a draft. The recipients are determined when it starts. It cannot be edited until unschedule().
+     * @param int $newsletterId
+     * @param int $time timestamp in the future
+     * @return bool false if it is no draft, has no list or if the time is over
+     */
+    public function ___scheduleSending(int $newsletterId, int $time): bool
+    {
+        $newsletter = $this->newsletters()->find($newsletterId);
+        if (!$newsletter || !$newsletter['list_ids'] || $time <= time() || !$this->newsletters()->schedule($newsletterId, $time, $this->siteUrl())) {
+            return false;
+        }
+        $this->wire('log')->save(self::LOG, sprintf('Newsletter %d: scheduled for %s.', $newsletterId, date('Y-m-d H:i', $time)));
+        return true;
+    }
+
+    /**
+     * Turn a scheduled newsletter into a draft again
+     * @param int $newsletterId
+     * @return bool false if it is not scheduled (any more)
+     */
+    public function unscheduleSending(int $newsletterId): bool
+    {
+        return $this->newsletters()->changeStatus($newsletterId, NewsletterRepository::STATUS_SCHEDULED, NewsletterRepository::STATUS_DRAFT);
+    }
+
+    /**
+     * Start the scheduled newsletters whose time has come
+     */
+    protected function startDue(int $now): void
+    {
+        foreach ($this->newsletters()->due($now) as $id) {
+            if (!$this->startSending($id) && $this->newsletters()->find($id)['status'] === NewsletterRepository::STATUS_DRAFT) {
+                $this->wire('log')->save(self::LOG, sprintf('Newsletter %d: scheduled, but there are no active subscribers. It is a draft again.', $id));
+            }
+        }
+    }
+
+    /**
+     * Stop the sending, emails that are not sent yet stay in the queue
+     * @param int $newsletterId
+     * @return bool
+     */
+    public function pauseSending(int $newsletterId): bool
+    {
+        return $this->newsletters()->changeStatus($newsletterId, NewsletterRepository::STATUS_SENDING, NewsletterRepository::STATUS_PAUSED);
+    }
+
+    public function resumeSending(int $newsletterId): bool
+    {
+        return $this->newsletters()->changeStatus($newsletterId, NewsletterRepository::STATUS_PAUSED, NewsletterRepository::STATUS_SENDING);
+    }
+
+    /**
+     * Send the failed emails of a finished newsletter again
+     * @param int $newsletterId
+     * @return int number of emails
+     */
+    public function retryFailed(int $newsletterId): int
+    {
+        $newsletter = $this->newsletters()->find($newsletterId);
+        if (!$newsletter || $newsletter['status'] !== NewsletterRepository::STATUS_SENT) {
+            return 0;
+        }
+        $count = $this->queue()->retryFailed($newsletterId);
+        if ($count) {
+            $this->statistics()->add(Statistics::FAILED, 0, null, -$count);
+            $this->newsletters()->changeStatus($newsletterId, NewsletterRepository::STATUS_SENT, NewsletterRepository::STATUS_SENDING);
+        }
+        return $count;
+    }
+
+    /**
+     * Delete a newsletter with its queue
+     * @param int $newsletterId
+     * @return bool false if it is being sent: it has to be stopped first
+     */
+    public function deleteNewsletter(int $newsletterId): bool
+    {
+        $newsletter = $this->newsletters()->find($newsletterId);
+        if (!$newsletter || $newsletter['status'] === NewsletterRepository::STATUS_SENDING) {
+            return false;
+        }
+        $this->queue()->deleteNewsletter($newsletterId);
+        $this->ownImages()->delete((int)$newsletter['images_page_id']);
+        return $this->newsletters()->delete($newsletterId);
+    }
+
+    /**
+     * Send the next emails of the queue
+     * @param int|null $now
+     * @param bool $force also if the interval since the last batch is not over yet
+     * @return int number of sent emails
+     */
+    public function ___processQueue(?int $now = null, bool $force = false): int
+    {
+        $now ??= time();
+        if (!$this->newsletters()->hasSending()) {
+            return 0;
+        }
+        $cache = $this->wire('cache');
+        if (!$force && $now - (int)$cache->get(self::CACHE_LAST_BATCH) < $this->getBatchInterval() * 60 - 5) {
+            return 0; // not yet: a few seconds of tolerance for cron jobs that start a bit early
+        }
+        $lock = $this->acquireLock();
+        if (!$lock) {
+            return 0; // another run is sending right now
+        }
+        $config = $this->wire('config');
+        $site = [$config->httpHost, $config->https];
+        $sent = 0;
+        try {
+            // an interrupted run would send its last email again, so it should not end with the request
+            @set_time_limit(0);
+            ignore_user_abort(true);
+            $cache->save(self::CACHE_LAST_BATCH, $now, WireCache::expireNever);
+            $this->queue()->releaseAborted();
+            $newsletters = [];
+            $pause = min(self::MAX_BATCH_PAUSE, max(0, (int)$this->get('batchPause')));
+            foreach ($this->queue()->batch($this->getBatchSize()) as $i => $row) {
+                if ($i > 0 && $pause) {
+                    usleep($pause * 1000);
+                }
+                $id = (int)$row['id'];
+                if (!$this->queue()->claim($id)) {
+                    continue; // stopped in the meantime
+                }
+                // only who is still subscribed at this moment
+                $subscription = $this->subscribers()->find((int)$row['subscription_id']);
+                if (!$subscription || $subscription['status'] !== SubscriberRepository::STATUS_ACTIVE) {
+                    $this->queue()->remove($id);
+                    continue;
+                }
+                $newsletter = $newsletters[(int)$row['newsletter_id']] ??= $this->newsletters()->find((int)$row['newsletter_id']);
+                $this->useSiteUrl((string)$newsletter['base_url']);
+                if ($this->sendNewsletterMail($newsletter, $subscription)) {
+                    $this->queue()->remove($id);
+                    $this->newsletters()->countSent((int)$newsletter['id']);
+                    $this->statistics()->add(Statistics::SENT);
+                    $sent++;
+                } elseif ($this->queue()->markFailedAttempt($id)) {
+                    $this->statistics()->add(Statistics::FAILED);
+                    $this->wire('log')->save(self::LOG, sprintf('Newsletter %d: the email to subscription %d could not be sent after %d attempts.',
+                        $newsletter['id'], $subscription['id'], QueueRepository::MAX_ATTEMPTS));
+                }
+            }
+            foreach ($this->newsletters()->finish() as $id) {
+                $this->wire('log')->save(self::LOG, sprintf('Newsletter %d: sending finished.', $id));
+            }
+            return $sent;
+        } finally {
+            [$config->httpHost, $config->https] = $site;
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    /** Headers for the unsubscribe button of the mail program (RFC 8058) */
+    protected function addUnsubscribeHeader(WireMail $mail, string $url): void
+    {
+        $mail->header('List-Unsubscribe', '<' . strtok($url, '#') . '>'); // called by the mail program: no anchor
+        if (str_starts_with($url, 'https://')) { // the standard allows one-click only with https
+            $mail->header('List-Unsubscribe-Post', 'List-Unsubscribe=One-Click');
+        }
+    }
+
+    /**
+     * Send a newsletter to one subscriber, with the headers for the unsubscribe button of the mail program (RFC 8058)
+     * @param array $newsletter
+     * @param array $subscription
+     * @return bool
+     */
+    protected function ___sendNewsletterMail(array $newsletter, array $subscription): bool
+    {
+        try {
+            $url = $this->getUnsubscribeUrl((int)$subscription['id'], $newsletter['list_ids'], (int)$newsletter['id']);
+            $mail = $this->createNewsletterMail($newsletter, $subscription, $url, $this->getEditUrl((int)$subscription['id'], (int)$newsletter['id']));
+            $this->addUnsubscribeHeader($mail, $url);
+            return (bool)$mail->send();
+        } catch (\Throwable $e) {
+            $this->wire('log')->save(self::LOG, sprintf('Newsletter %d: %s', $newsletter['id'], $e->getMessage()));
+            return false;
+        }
+    }
+
+    /**
+     * Address of the website, e.g. https://www.example.com
+     * @return string
+     */
+    protected function siteUrl(): string
+    {
+        $config = $this->wire('config');
+        return ($config->https ? 'https://' : 'http://') . $config->httpHost;
+    }
+
+    /**
+     * Links in the emails need the address of the website. A cron job of the server does not know it, so the one
+     * from the start of the sending is used.
+     * @param string $url
+     * @return void
+     */
+    protected function useSiteUrl(string $url): void
+    {
+        $host = preg_replace('#^https?://#', '', $url);
+        if ($host !== '') {
+            $config = $this->wire('config');
+            $config->httpHost = $host;
+            $config->https = str_starts_with($url, 'https://');
+        }
+    }
+
+    /**
+     * Only one run at a time sends emails
+     * @return resource|null
+     */
+    protected function acquireLock()
+    {
+        $handle = @fopen($this->wire('config')->paths->cache . 'FrontendNewsletter-queue.lock', 'c');
+        if (!$handle) {
+            $this->wire('log')->save(self::LOG, 'The lock file in site/assets/cache/ cannot be written: no emails are sent.');
+            return null;
+        }
+        if (!flock($handle, LOCK_EX | LOCK_NB)) {
+            fclose($handle);
+            return null;
+        }
+        return $handle;
+    }
+
+    public function getBatchSize(): int
+    {
+        return min(self::MAX_BATCH_SIZE, max(1, (int)$this->get('batchSize')));
+    }
+
+    public function getBatchInterval(): int
+    {
+        return max(1, (int)$this->get('batchInterval'));
+    }
+
+    // ------------------------------------------------------------------ cron job
+
+    /**
+     * Entry point of the real cron job (cron.php or the webcron URL): remembers the run, then does the tasks
+     * @param int|null $now
+     * @return array ['mails' => int, 'deletions' => int]
+     */
+    public function ___runCron(?int $now = null): array
+    {
+        $now ??= time();
+        $this->wire('cache')->save(self::CACHE_HEARTBEAT, $now, WireCache::expireNever);
+        return $this->runScheduledTasks($now);
+    }
+
+    /**
+     * Start scheduled newsletters, send the next batch, once a day delete expired data
+     * @param int|null $now
+     * @return array ['mails' => int, 'deletions' => int]
+     */
+    protected function runScheduledTasks(?int $now = null): array
+    {
+        $now ??= time();
+        $result = ['mails' => 0, 'deletions' => 0];
+        if ((int)$this->get('schemaVersion') < self::SCHEMA_VERSION) {
+            return $result; // new files, but the update has not run yet
+        }
+        $cache = $this->wire('cache');
+        if ($now - (int)$cache->get(self::CACHE_LAST_CLEANUP) >= 86400) {
+            $cache->save(self::CACHE_LAST_CLEANUP, $now, WireCache::expireNever);
+            $result['deletions'] = array_sum($this->deleteExpired($now));
+        }
+        $today = date('Y-m-d', $now);
+        if ((string)$cache->get(self::CACHE_LAST_COUNT) !== $today) { // first run of the day: also the final number of yesterday
+            $cache->save(self::CACHE_LAST_COUNT, $today, WireCache::expireNever);
+            $this->statistics()->saveActive(date('Y-m-d', strtotime($today . ' -1 day')));
+            $this->statistics()->saveActive($today);
+        }
+        $this->startDue($now);
+        $result['mails'] = $this->processQueue($now);
+        return $result;
+    }
+
+    protected function hookLazyCron(HookEvent $event): void
+    {
+        if ($this->getCronState() !== Rules::CRON_ACTIVE) { // otherwise the real cron job does the work
+            $this->runScheduledTasks();
+        }
+    }
+
+    /**
+     * Call of the webcron URL
+     * @return void
+     */
+    protected function handleWebcron(): void
+    {
+        $key = $_GET[self::CRON_PARAM] ?? null;
+        if (!is_string($key) || $key === '') {
+            return;
+        }
+        header('Content-Type: text/plain; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (!hash_equals($this->getCronKey(), $key)) {
+            http_response_code(403);
+            exit;
+        }
+        $result = $this->runCron();
+        echo sprintf("FrontendNewsletter: %d email(s), %d deletion(s)\n", $result['mails'], $result['deletions']);
+        exit;
+    }
+
+    public function getCronState(?int $now = null): string
+    {
+        return Rules::cronState($this->getCronHeartbeat(), $this->getBatchInterval(), $now ?? time());
+    }
+
+    /**
+     * @return int timestamp of the last run of the real cron job, 0: never
+     */
+    public function getCronHeartbeat(): int
+    {
+        return (int)$this->wire('cache')->get(self::CACHE_HEARTBEAT);
+    }
+
+    public function getCronUrl(): string
+    {
+        return $this->wire('config')->urls->httpRoot . '?' . self::CRON_PARAM . '=' . $this->getCronKey();
+    }
+
+    protected function getCronKey(): string
+    {
+        $key = (string)$this->get('cronKey');
+        if ($key === '') {
+            $key = bin2hex(random_bytes(16));
+            $this->set('cronKey', $key);
+            $this->wire('modules')->saveConfig($this, 'cronKey', $key);
+        }
+        return $key;
+    }
+
+    /**
+     * State of the cron job as text
+     * @return string
+     */
+    public function getCronStateText(): string
+    {
+        $last = date('d.m.Y H:i', $this->getCronHeartbeat());
+        return match ($this->getCronState()) {
+            Rules::CRON_ACTIVE => sprintf($this->_('Cron job active, last run: %s'), $last),
+            Rules::CRON_FALLBACK => sprintf($this->_('The cron job has not run since %s: LazyCron does the work (on page views).'), $last),
+            default => $this->_('No cron job set up yet: LazyCron does the work (on page views).'),
+        };
+    }
+
+    // ------------------------------------------------------------------ module configuration
+
+    /**
+     * @param InputfieldWrapper $inputfields
+     * @return void
+     */
+    public function getModuleConfigInputfields(InputfieldWrapper $inputfields): void
+    {
+        $modules = $this->wire('modules');
+
+        $tabs = $this->addConfigTabs($inputfields);
+
+        // ---- registration
+        $fs = $tabs['registration'];
+
+        /** @var InputfieldMarkup $f */
+        $f = $modules->get('InputfieldMarkup');
+        $f->attr('name', 'usage');
+        $f->label = $this->_('Show the form on a page');
+        $f->icon = 'code';
+        $f->value = '<p>' . $this->wire('sanitizer')->entities($this->_('Add this line to a template file:')) . '</p>'
+            . '<pre>&lt;?= $modules->get(\'FrontendNewsletter\')->render() ?&gt;</pre>';
+        $fs->add($f);
+
+        /** @var InputfieldRadios $f */
+        $f = $modules->get('InputfieldRadios');
+        $f->attr('name', 'nameFields');
+        $f->label = $this->_('First and last name');
+        $f->icon = 'user';
+        $f->addOption('', $this->_('Do not ask'));
+        $f->addOption('optional', $this->_('Optional'));
+        $f->addOption('required', $this->_('Required'));
+        $f->attr('value', (string)$this->get('nameFields'));
+        $f->notes = $this->_('Only ask for the data you need: the email address is enough for a newsletter.');
+        $fs->add($f);
+
+        /** @var InputfieldRadios $f */
+        $f = $modules->get('InputfieldRadios');
+        $f->attr('name', 'askGender');
+        $f->label = $this->_('Salutation');
+        $f->icon = 'venus-mars';
+        $f->addOption('', $this->_('Do not ask'));
+        $f->addOption('optional', $this->_('Optional'));
+        $f->addOption('required', $this->_('Required'));
+        $f->attr('value', (string)$this->get('askGender'));
+        $f->notes = $this->_('Placeholder {gender} in the emails. Nobody has to choose one: the form always has an option for it.');
+        $fs->add($f);
+
+        /** @var InputfieldTextarea $f */
+        $f = $modules->get('InputfieldTextarea');
+        $f->attr('name', 'salutations');
+        $f->label = $this->_('Salutations');
+        $f->description = $this->_('Selection in the form, one entry per line.');
+        $f->notes = $this->_('Not used if the field with the gender (below) is an options or page reference field: the form then offers the selection of this field.');
+        $f->icon = 'list-ul';
+        $f->attr('rows', 4);
+        $f->showIf = 'askGender!=""';
+        $this->setConfigLanguageValues($f, 'salutations', fn(): string => $this->getDefaultSalutations());
+        $fs->add($f);
+
+        /** @var InputfieldText $f */
+        $f = $modules->get('InputfieldText');
+        $f->attr('name', 'notSpecified');
+        $f->label = $this->_('Option without a salutation');
+        $f->description = $this->_('The form always offers this option last. Nothing is stored then and {gender} stays empty.');
+        $f->icon = 'ban';
+        $f->maxlength = 60;
+        $f->showIf = 'askGender!=""';
+        $this->setConfigLanguageValues($f, 'notSpecified', fn(): string => $this->_('Not specified'));
+        $fs->add($f);
+
+        /** @var InputfieldFieldset $users */
+        $users = $modules->get('InputfieldFieldset');
+        $users->label = $this->_('Logged-in users');
+        $users->description = $this->_('Choose the fields of the user template with this data. The form is then filled in for logged-in users, also with the email address of the account. They can change the data before they send it.');
+        $users->notes = $this->_('Only fields that the form asks for (settings above) are filled in and stored.');
+        $users->icon = 'id-card-o';
+        $fs->add($users);
+        foreach ([
+            'userGenderField' => [$this->_('Field with the gender'), 'venus-mars', 34],
+            'userFirstnameField' => [$this->_('Field with the first name'), 'user', 33],
+            'userLastnameField' => [$this->_('Field with the last name'), 'user-o', 33],
+        ] as $name => [$label, $icon, $width]) {
+            /** @var InputfieldSelect $f */
+            $f = $modules->get('InputfieldSelect');
+            $f->attr('name', $name);
+            $f->label = $label;
+            $f->icon = $icon;
+            $f->columnWidth = $width;
+            $f->addOption('', $this->_('None'));
+            $fields = $this->getUserFields($name === 'userGenderField');
+            $f->addOptions($fields);
+            $f->attr('value', (string)$this->get($name));
+            $f->notes = !$fields ? $this->_('The user template has no suitable field yet: add one in Setup > Templates > user.')
+                : ($name === 'userGenderField' ? $this->_('Options and page reference (single page): the form offers the same selection, without "Divers". Text: the entry of the list above with the same text is chosen, recognised are also for example Frau, Herr, Ms, Mr, female, male, w, f and m.') : '');
+            $users->add($f);
+        }
+
+        // ---- data protection
+        $privacy = $tabs['privacy'];
+        /** @var InputfieldFieldset $periods */
+        $periods = $modules->get('InputfieldFieldset');
+        $periods->label = $this->_('Storage periods');
+        $periods->description = $this->_('Only active subscribers are stored permanently. All other data is deleted automatically.');
+        $periods->icon = 'trash-o';
+        $privacy->add($periods);
+        foreach ([
+            'pendingDays' => [$this->_('Delete unconfirmed registrations after (days)'), $this->_('Until then the confirmation link is valid.')],
+            'unsubscribedDays' => [$this->_('Delete unsubscribed addresses after (days)'), $this->_('The names are removed as soon as somebody unsubscribes.')],
+        ] as $name => [$label, $notes]) {
+            /** @var InputfieldInteger $f */
+            $f = $modules->get('InputfieldInteger');
+            $f->attr('name', $name);
+            $f->label = $label;
+            $f->icon = 'trash-o';
+            $f->min = 1;
+            $f->max = self::MAX_DELETE_DAYS;
+            $f->required = true;
+            $f->attr('value', $this->getDeleteDays($name));
+            $f->notes = $notes;
+            $f->columnWidth = 50;
+            $periods->add($f);
+        }
+
+        /** @var InputfieldFieldset $notice */
+        $notice = $modules->get('InputfieldFieldset');
+        $notice->label = $this->_('Privacy notice of the newsletter');
+        $notice->description = $this->_('Visitors have to accept this text with a checkbox in the registration form. It opens in a modal window.');
+        $notice->icon = 'file-text-o';
+        $privacy->add($notice);
+        $this->addPrivacyNoticeInputfields($notice);
+
+        /** @var InputfieldPageListSelect $f */
+        $f = $modules->get('InputfieldPageListSelect');
+        $f->attr('name', 'newsletterPage');
+        $f->label = $this->_('Page of the links in the emails');
+        $f->description = $this->_('The links to confirm and to unsubscribe open this page. Choose the page with the registration form, so that the button appears in the design of your site. On a page without the form a simple page with the button is shown.');
+        $f->icon = 'link';
+        $f->attr('value', (int)$this->get('newsletterPage'));
+        $f->notes = $this->_('Empty: the home page.');
+        $tabs['links']->add($f);
+
+        // ---- emails
+        $fs = $tabs['mails'];
+
+        foreach ([
+            'senderEmail' => ['InputfieldEmail', $this->_('Sender address'), sprintf($this->_('Empty: %s'), $this->getSenderEmail())],
+            'senderName' => ['InputfieldText', $this->_('Sender name'), ''],
+            'replyTo' => ['InputfieldEmail', $this->_('Reply address'), $this->_('Empty: replies go to the sender address.')],
+        ] as $name => [$type, $label, $notes]) {
+            $f = $modules->get($type);
+            $f->attr('name', $name);
+            $f->label = $label;
+            $f->notes = $notes;
+            $f->attr('value', (string)$this->get($name));
+            $f->columnWidth = $name === 'replyTo' ? 34 : 33;
+            $fs->add($f);
+        }
+
+        /** @var InputfieldSelect $f */
+        $f = $modules->get('InputfieldSelect');
+        $f->attr('name', 'emailTemplate');
+        $f->label = $this->_('Email template');
+        $f->icon = 'picture-o';
+        $f->required = true;
+        $modules->get('FrontendForms')->createEmailTemplatesOptions($f, true);
+        $f->attr('value', (string)$this->get('emailTemplate') ?: 'inherit');
+        $this->addEmailTemplatePicker($f);
+        $fs->add($f);
+
+        /** @var InputfieldText $f */
+        $f = $modules->get('InputfieldText');
+        $f->attr('name', 'buttonColor');
+        $f->label = $this->_('Color of the button');
+        $f->description = $this->_('Leave empty to use the look of the button in the email template (CSS rule "a.button").');
+        $f->notes = $this->_('Example: #2a6ebb. The text becomes white or dark, whichever is easier to read.');
+        $f->icon = 'paint-brush';
+        $f->attr('placeholder', '#');
+        $f->attr('pattern', '#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})');
+        $f->attr('value', (string)$this->get('buttonColor'));
+        $fs->add($f);
+
+        /** @var InputfieldRadios $f */
+        $f = $modules->get('InputfieldRadios');
+        $f->attr('name', 'browserLink');
+        $f->label = $this->_('Link "View in browser"');
+        $f->description = $this->_('Opens the newsletter on your website if an email program does not show it well. The page contains no personal data and is not listed anywhere.');
+        $f->icon = 'external-link';
+        $f->addOption('top', $this->_('At the beginning of the newsletter'));
+        $f->addOption('bottom', $this->_('At the end of the newsletter'));
+        $f->addOption('', $this->_('Only where the placeholder {browserlink} is'));
+        $f->attr('value', (string)$this->get('browserLink'));
+        $tabs['links']->add($f);
+
+        /** @var InputfieldCheckbox $f */
+        $f = $modules->get('InputfieldCheckbox');
+        $f->attr('name', 'selfService');
+        $f->label = $this->_('Subscribers may change their data themselves');
+        $f->description = $this->_('Every newsletter gets a personal link "Change your data". It opens a form for salutation, name, language and lists.');
+        $f->notes = $this->_('Whoever has the email can open the link, also after it was forwarded. This also applies to the unsubscribe link.');
+        $f->icon = 'pencil-square-o';
+        $f->attr('checked', (bool)$this->get('selfService'));
+        $tabs['links']->add($f);
+
+        foreach (['confirmSubject' => ['InputfieldText', $this->_('Subject of the confirmation email')],
+            'confirmBody' => ['InputfieldTextarea', $this->_('Text of the confirmation email')]] as $name => [$type, $label]) {
+            $f = $modules->get($type);
+            $f->attr('name', $name);
+            $f->label = $label;
+            $this->setConfigLanguageValues($f, $name);
+            $f->attr('placeholder', $this->getDefaultText($name));
+            if ($type === 'InputfieldTextarea') {
+                $f->attr('rows', 10);
+                $f->description = $this->_('Placeholders: {confirmlink} (required), {lists}, {gender}, {firstname}, {lastname}, {email}.');
+            }
+            $f->notes = $this->_('Empty: the text of the module.');
+            $fs->add($f);
+        }
+        $this->addHookAfter('InputfieldTextarea::processInput', $this, 'hookCheckConfirmBody');
+        $this->addWelcomeInputfields($tabs['welcome']);
+        $this->addSendingInputfields($tabs['sending']);
+    }
+
+    /**
+     * Tabs of the module configuration (WireTabs of ProcessWire, assets/admin/config-tabs.js), as in FrontendPrizeDraw.
+     * Fields that a hook adds to the configuration stay visible below the tabs.
+     * @param InputfieldWrapper $inputfields
+     * @return InputfieldWrapper[] name => tab
+     */
+    protected function addConfigTabs(InputfieldWrapper $inputfields): array
+    {
+        $tabs = [];
+        foreach ([
+            'registration' => [$this->_('Registration'), 'user-plus'],
+            'mails' => [$this->_('Emails'), 'envelope-o'],
+            'welcome' => [$this->_('Welcome email'), 'handshake-o'],
+            'links' => [$this->_('Links'), 'link'],
+            'sending' => [$this->_('Sending'), 'paper-plane-o'],
+            'privacy' => [$this->_('Data protection'), 'shield'],
+        ] as $name => [$title, $icon]) {
+            $tab = $this->wire(new InputfieldWrapper());
+            $tab->attr('id', 'FnlCfgTab_' . $name);
+            $tab->attr('title', $title);
+            $tab->addClass('WireTab FnlCfgTab FnlCfgTabIcon-' . $icon); // only id, class and title are rendered
+            $inputfields->add($tab);
+            $tabs[$name] = $tab;
+        }
+        $config = $this->wire('config');
+        $this->wire('modules')->get('JqueryWireTabs');
+        $url = $config->urls->get('FrontendNewsletter') . 'assets/admin/';
+        $version = self::getModuleInfo()['version'];
+        $config->styles->add($url . 'FrontendNewsletter.css?v=' . $version);
+        $config->scripts->add($url . 'config-tabs.js?v=' . $version);
+        return $tabs;
+    }
+
+    /**
+     * Fields for the batches and the cron job
+     * @param InputfieldWrapper $inputfields
+     * @return void
+     */
+    protected function addSendingInputfields(InputfieldWrapper $fs): void
+    {
+        $modules = $this->wire('modules');
+        $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+        foreach ([
+            'batchSize' => [$this->_('Emails per batch'), $this->_('Check the limits of your hoster (often 100 to 500 emails per hour).'), 'th-large', 1, self::MAX_BATCH_SIZE, $this->getBatchSize()],
+            'batchPause' => [$this->_('Pause between two emails (milliseconds)'), '', 'hourglass-half', 0, self::MAX_BATCH_PAUSE, (int)$this->get('batchPause')],
+        ] as $name => [$label, $notes, $icon, $min, $max, $value]) {
+            /** @var InputfieldInteger $f */
+            $f = $modules->get('InputfieldInteger');
+            $f->attr('name', $name);
+            $f->label = $label;
+            $f->notes = $notes;
+            $f->icon = $icon;
+            $f->min = $min;
+            $f->max = $max;
+            $f->attr('value', $value);
+            $f->columnWidth = 33;
+            $fs->add($f);
+        }
+        /** @var InputfieldSelect $f */
+        $f = $modules->get('InputfieldSelect');
+        $f->attr('name', 'batchInterval');
+        $f->label = $this->_('Minutes between two batches');
+        $f->icon = 'clock-o';
+        $f->required = true;
+        foreach ([1, 2, 5, 10, 15, 30, 60] as $minutes) {
+            $f->addOption($minutes, (string)$minutes);
+        }
+        $f->attr('value', $this->getBatchInterval());
+        $f->columnWidth = 34;
+        $fs->insertAfter($f, $fs->getChildByName('batchSize'));
+
+        /** @var InputfieldText $f */
+        $f = $modules->get('InputfieldText');
+        $f->attr('name', 'cronKey');
+        $f->label = $this->_('Key of the webcron URL');
+        $f->description = $this->_('Secret part of the webcron URL. Empty it and save to get a new key.');
+        $f->icon = 'key';
+        $f->attr('pattern', '[A-Za-z0-9]{16,64}');
+        $f->attr('value', $this->getCronKey());
+        $f->collapsed = Inputfield::collapsedYes;
+        $fs->add($f);
+
+        /** @var InputfieldMarkup $f */
+        $f = $modules->get('InputfieldMarkup');
+        $f->attr('name', 'cronState');
+        $f->label = $this->_('Cron job');
+        $f->icon = 'heartbeat';
+        $code = fn(string $text): string => '<pre style="white-space:pre-wrap;word-break:break-all"><code>' . $e($text) . '</code></pre>';
+        $f->value = '<p><strong>' . $e($this->getCronStateText()) . '</strong></p>'
+            . '<p>' . $e($this->_('Recommended: a cron job on the server that runs every minute:')) . '</p>'
+            . $code('* * * * * php ' . $this->wire('config')->paths->get($this->className()) . 'cron.php >/dev/null 2>&1')
+            . '<p>' . $e($this->_('Without cron jobs on the server: a webcron service (e.g. cron-job.org) calls this URL every minute:')) . '</p>'
+            . $code($this->getCronUrl())
+            . '<p class="detail">' . $e($this->_('The module keeps to the interval above, also if it is called more often. As long as no cron job runs (or if it stops), LazyCron takes over automatically on page views.')) . '</p>';
+        $fs->add($f);
+    }
+
+    /**
+     * Fields for the privacy notice of the newsletter
+     * @param InputfieldWrapper $fs
+     * @return void
+     */
+    protected function addPrivacyNoticeInputfields(InputfieldWrapper $fs): void
+    {
+        $modules = $this->wire('modules');
+        $sanitizer = $this->wire('sanitizer');
+
+        /** @var InputfieldMarkup $f */
+        $f = $modules->get('InputfieldMarkup');
+        $f->attr('name', 'privacyDisclaimer');
+        $f->label = $this->_('Important');
+        $f->icon = 'exclamation-triangle';
+        $f->value = '<p><strong>' . $sanitizer->entities($this->_('Sample text without guarantee: have it checked legally and adapt it before you use it.')) . '</strong></p>';
+        $fs->add($f);
+
+        $fallback = $this->_('Leave empty to use the value of FrontendForms (Data privacy settings). A value entered here overrides it.');
+        $officerNote = $this->isOfficerOperator()
+            ? $this->_('Currently the same as the operator: the privacy notice therefore shows this person only once, as the operator.') : '';
+        foreach ([
+            'operator' => [$this->_('Operator'), $this->_('Name, address, email address and phone number of the operator of the website.'), $this->_('Placeholder {operator}.') . ' ' . $fallback, 'building-o', 100],
+            'privacyOfficer' => [$this->_('Data protection officer'), $officerNote, $fallback, 'user-circle-o', 50],
+            'authority' => [$this->_('Competent data protection authority'), '', $fallback, 'university', 50],
+        ] as $name => [$label, $description, $notes, $icon, $width]) {
+            /** @var InputfieldTextarea $f */
+            $f = $modules->get('InputfieldTextarea');
+            $f->attr('name', $name);
+            $f->label = $label;
+            $f->description = $description;
+            $f->notes = $notes;
+            $f->icon = $icon;
+            $f->attr('rows', 4);
+            $f->columnWidth = $width;
+            $this->setConfigLanguageValues($f, $name);
+            $fs->add($f);
+        }
+
+        /** @var InputfieldInteger $f */
+        $f = $modules->get('InputfieldInteger');
+        $f->attr('name', 'serverLogDays');
+        $f->label = $this->_('Storage period of the server logs');
+        $f->description = $this->_('Number of days after which your hoster deletes the access logs of the web server. The module has no access to these logs: ask your hoster.');
+        $f->notes = $this->_('Empty or 0: the notice does not name a number (placeholder {logrule}).');
+        $f->icon = 'server';
+        $f->min = 0;
+        $f->attr('value', (int)$this->get('serverLogDays') ?: '');
+        $fs->add($f);
+
+        $editor = $modules->isInstalled('InputfieldCKEditor') ? 'InputfieldCKEditor'
+            : ($modules->isInstalled('InputfieldTinyMCE') ? 'InputfieldTinyMCE' : 'InputfieldTextarea');
+        /** @var InputfieldTextarea $f */
+        $f = $modules->get($editor);
+        $f->attr('name', 'privacyTemplate');
+        $f->label = $this->_('Own privacy notice');
+        $f->description = $this->_('Leave empty to use the sample text below (in the language of the visitor). On multi-language sites there is one tab per language; an empty language uses the text of the default language.');
+        $f->icon = 'pencil';
+        $f->attr('rows', 12);
+        $this->setConfigLanguageValues($f, 'privacyTemplate');
+        $fs->add($f);
+
+        $list = '';
+        foreach ($this->getPrivacyPlaceholders() as $name => $placeholder) {
+            $list .= '<li><code>{' . $name . '}</code> – ' . $sanitizer->entities($placeholder['info']) . '</li>';
+        }
+        foreach ([
+            'privacyPlaceholders' => [$this->_('Placeholders'), '', 'code', '<ul>' . $list . '</ul>'],
+            'privacySample' => [$this->_('Sample text'), $this->_('Copy it into the field above if you want to change it.'), 'file-text-o', $this->renderSample('privacyTemplate', fn(): string => $this->getSamplePrivacyTemplate())],
+        ] as $name => [$label, $description, $icon, $value]) {
+            /** @var InputfieldMarkup $f */
+            $f = $modules->get('InputfieldMarkup');
+            $f->attr('name', $name);
+            $f->label = $label;
+            $f->description = $description;
+            $f->icon = $icon;
+            $f->value = $value;
+            $f->collapsed = Inputfield::collapsedYes;
+            $fs->add($f);
+        }
+
+        /** @var InputfieldPageListSelect $f */
+        $f = $modules->get('InputfieldPageListSelect');
+        $f->attr('name', 'privacyNoticePage');
+        $f->label = $this->_('Page with an own privacy notice');
+        $f->description = $this->_('Recommended: leave empty. The checkbox in the form then opens the text above in a modal window. If you choose a page, the checkbox links to this page instead.');
+        $f->icon = 'link';
+        $f->attr('value', (int)$this->get('privacyNoticePage') ?: '');
+        $fs->add($f);
+    }
+
+    /**
+     * Welcome email after the confirmation
+     */
+    protected function addWelcomeInputfields(InputfieldWrapper $fs): void
+    {
+        $modules = $this->wire('modules');
+        $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+        /** @var InputfieldCheckbox $f */
+        $f = $modules->get('InputfieldCheckbox');
+        $f->attr('name', 'welcomeMail');
+        $f->label = $this->_('Send a welcome email');
+        $f->description = $this->_('New subscribers get it at once after they have confirmed their subscription. Imported subscribers do not get it, neither does somebody who only adds another newsletter.');
+        $f->icon = 'envelope-open-o';
+        $f->attr('checked', (bool)$this->get('welcomeMail'));
+        $fs->add($f);
+
+        /** @var InputfieldText $f */
+        $f = $modules->get('InputfieldText');
+        $f->attr('name', 'welcomeSubject');
+        $f->label = $this->_('Subject of the welcome email');
+        $f->notes = $this->_('Empty: the text of the module.');
+        $f->showIf = 'welcomeMail=1';
+        $this->setConfigLanguageValues($f, 'welcomeSubject');
+        $f->attr('placeholder', $this->getDefaultText('welcomeSubject'));
+        $fs->add($f);
+
+        /** @var InputfieldTextarea $f */
+        $f = $modules->get($modules->isInstalled('InputfieldCKEditor') ? 'InputfieldCKEditor'
+            : ($modules->isInstalled('InputfieldTinyMCE') ? 'InputfieldTinyMCE' : 'InputfieldTextarea'));
+        $f->attr('name', 'welcomeBody');
+        $f->label = $this->_('Text of the welcome email');
+        $f->description = $this->_('Leave empty to use the sample text below. The links "Change your data", "Unsubscribe" and "Data protection" are added at the end.');
+        $f->attr('rows', 12);
+        $f->showIf = 'welcomeMail=1';
+        $this->setConfigLanguageValues($f, 'welcomeBody');
+        $fs->add($f);
+
+        $list = '';
+        foreach (['gender' => $this->_('Salutation, empty if unknown'), 'firstname' => $this->_('First name, empty if unknown'), 'lastname' => $this->_('Last name, empty if unknown'),
+            'email' => $this->_('Email address of the recipient')] + array_map(fn(array $placeholder): string => $placeholder['info'], $this->getWelcomePlaceholders()) as $name => $info) {
+            $list .= '<li><code>{' . $name . '}</code> – ' . $e($info) . '</li>';
+        }
+        foreach ([
+            'welcomePlaceholders' => [$this->_('Placeholders'), '', 'code', '<ul>' . $list . '</ul>'],
+            'welcomeSample' => [$this->_('Sample text'), $this->_('Copy it into the field above if you want to change it.'), 'file-text-o', $this->renderSample('welcomeBody', fn(): string => $this->getDefaultWelcomeBody())],
+        ] as $name => [$label, $description, $icon, $value]) {
+            /** @var InputfieldMarkup $f */
+            $f = $modules->get('InputfieldMarkup');
+            $f->attr('name', $name);
+            $f->label = $label;
+            $f->description = $description;
+            $f->icon = $icon;
+            $f->value = $value;
+            $f->collapsed = Inputfield::collapsedYes;
+            $f->showIf = 'welcomeMail=1';
+            $fs->add($f);
+        }
+        /** @var InputfieldMarkup $f */
+        $f = $modules->get('InputfieldMarkup');
+        $f->attr('name', 'welcomeTest');
+        $f->label = $this->_('Preview and test email');
+        $f->icon = 'eye';
+        $f->showIf = 'welcomeMail=1';
+        $f->value = '<p>' . $e($this->_('Shows the saved text: save your changes first.')) . ' <a href="' . $this->wire('config')->urls->admin . 'setup/frontend-newsletter/welcome/" target="_blank">'
+            . $e($this->_('Open the preview')) . '</a></p>';
+        $fs->add($f);
+    }
+
+    /**
+     * Sample text with a button that copies it into the editor above (assets/admin/copy-sample.js)
+     * @param string $field name of the editor
+     * @param callable $sample returns the HTML of the sample text in the current language
+     * @return string
+     */
+    protected function renderSample(string $field, callable $sample): string
+    {
+        $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
+        $languages = $this->wire('languages');
+        $texts = [0 => $languages ? $this->inLanguage(0, $sample) : $sample()];
+        foreach ($languages ?: [] as $language) {
+            if (!$language->isDefault()) {
+                $texts[(int)$language->id] = $this->inLanguage((int)$language->id, $sample);
+            }
+        }
+        $this->wire('config')->scripts->add($this->wire('config')->urls->get('FrontendNewsletter') . 'assets/admin/copy-sample.js?v=' . self::getModuleInfo()['version']);
+        return $sample() . '<div class="FnlSample FnlButtons" data-field="' . $e($field) . '" data-texts="' . $e((string)json_encode($texts, JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT))
+            . '" data-confirm="' . $e($this->_('The field already contains a text. Replace it with the sample text?')) . '" data-done="' . $e($this->_('The sample text has been copied. Save to keep it.')) . '">'
+            . '<button type="button" class="FnlBtn"><i class="fa fa-copy" aria-hidden="true"></i> ' . $e($this->_('Copy into the field above')) . '</button><span role="status"></span></div>';
+    }
+
+    /**
+     * Values of a multi-language setting
+     * @param Inputfield $field
+     * @param string $name
+     * @param callable|null $default returns the text in the current language for empty values
+     */
+    protected function setConfigLanguageValues(Inputfield $field, string $name, ?callable $default = null): void
+    {
+        $languages = $this->wire('languages');
+        $value = function (string $key, int $languageId) use ($default): string {
+            $text = (string)$this->get($key);
+            return trim($text) === '' && $default ? $this->inLanguage($languageId, $default) : $text;
+        };
+        $field->attr('value', $value($name, 0));
+        if (!$languages || count($languages) < 2) {
+            return;
+        }
+        $field->useLanguages = true;
+        foreach ($languages as $language) {
+            if (!$language->isDefault()) {
+                $field->set('value' . $language->id, $value($name . '__' . $language->id, (int)$language->id));
+            }
+        }
+    }
+
+
+    /**
+     * Without the link nobody could confirm: an own text needs the placeholder
+     * @param HookEvent $event
+     * @return void
+     */
+    protected function hookCheckConfirmBody(HookEvent $event): void
+    {
+        $field = $event->object;
+        if ($field->attr('name') !== 'confirmBody') {
+            return;
+        }
+        $texts = [(string)$field->attr('value')];
+        foreach ($this->wire('languages') ?: [] as $language) {
+            if (!$language->isDefault()) {
+                $texts[] = (string)$field->get('value' . $language->id);
+            }
+        }
+        foreach ($texts as $text) {
+            if (trim($text) !== '' && !str_contains($text, '{confirmlink}')) {
+                $field->error($this->_('The placeholder {confirmlink} is missing. Until it is added, the text of the module is sent.'));
+                return;
+            }
+        }
+    }
+
+    /**
+     * Preview images for the select with the email templates (image picker of FrontendForms)
+     * @param InputfieldSelect $select
+     * @return void
+     */
+    protected function addEmailTemplatePicker(InputfieldSelect $select): void
+    {
+        $config = $this->wire('config');
+        if (!is_file($config->paths->get('FrontendForms') . 'assets/js/image-picker.min.js')) {
+            return; // plain select without preview
+        }
+        $select->addClass('ff-imagepicker');
+        $version = self::getModuleInfo()['version'];
+        $config->styles->add($config->urls->get('FrontendForms') . 'assets/css/image-picker.css?v=' . $version);
+        $config->scripts->add($config->urls->get('FrontendForms') . 'assets/js/image-picker.min.js?v=' . $version);
+        $config->scripts->add($config->urls->get('FrontendNewsletter') . 'assets/admin/email-template-picker.js?v=' . $version);
+    }
+
+    // ------------------------------------------------------------------ installation
+
+    public function ___install(): void
+    {
+        $config = $this->wire('config');
+        $this->subscribers()->createTables((string)$config->dbEngine ?: 'InnoDB', (string)$config->dbCharset ?: 'utf8mb4');
+        $this->newsletters()->createTable((string)$config->dbEngine ?: 'InnoDB', (string)$config->dbCharset ?: 'utf8mb4');
+        $this->snippets()->createTable((string)$config->dbEngine ?: 'InnoDB', (string)$config->dbCharset ?: 'utf8mb4');
+        $this->queue()->createTable((string)$config->dbEngine ?: 'InnoDB', (string)$config->dbCharset ?: 'utf8mb4');
+        if (!$this->subscribers()->defaultListId()) {
+            $this->subscribers()->addList(''); // called "General", in the language of the visitor
+        } elseif ((int)$this->get('schemaVersion') < 11) {
+            $this->subscribers()->renameOldDefaultList();
+        }
+        $this->statistics()->createTable((string)$config->dbEngine ?: 'InnoDB', (string)$config->dbCharset ?: 'utf8mb4');
+        if ((int)$this->get('schemaVersion') > 0 && (int)$this->get('schemaVersion') < 12) {
+            $this->statistics()->fillFromExistingData();
+        }
+        $this->ownImages()->install($this->_('Images of newsletters'));
+        $this->installPrivacyPermission();
+        $this->set('schemaVersion', self::SCHEMA_VERSION);
+        $this->wire('modules')->saveConfig($this, 'schemaVersion', self::SCHEMA_VERSION);
+    }
+
+    /**
+     * @param int|string $fromVersion
+     * @param int|string $toVersion
+     * @return void
+     */
+    public function ___upgrade($fromVersion, $toVersion): void
+    {
+        $this->___install(); // creates only what is missing
+        $this->wire('modules')->refresh();
+        if (!$this->wire('modules')->isInstalled(self::PROCESS)) {
+            $this->wire('modules')->install(self::PROCESS);
+        }
+    }
+
+    public function ___uninstall(): void
+    {
+        $this->ownImages()->uninstall();
+        $this->queue()->dropTable();
+        $this->snippets()->dropTable();
+        $this->statistics()->dropTable();
+        $this->newsletters()->dropTable();
+        foreach ([self::CACHE_HEARTBEAT, self::CACHE_LAST_BATCH, self::CACHE_LAST_CLEANUP, self::CACHE_LAST_COUNT] as $name) {
+            $this->wire('cache')->delete($name);
+        }
+        $this->subscribers()->dropTables();
+        $permission = $this->wire('permissions')->get(self::PRIVACY_PERMISSION);
+        if ($permission && $permission->id) {
+            $this->wire('permissions')->delete($permission);
+        }
+    }
+}

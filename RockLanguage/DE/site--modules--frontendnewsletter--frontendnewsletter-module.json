@@ -1,0 +1,882 @@
+{
+    "file": "site/modules/FrontendNewsletter/FrontendNewsletter.module",
+    "textdomain": "site--modules--frontendnewsletter--frontendnewsletter-module",
+    "translations": {
+        "b1d6516235fcaced8f896c424e65bec4": {
+            "text": "Newsletter-Anmeldung mit Double-Opt-in, auf Basis von FrontendForms."
+        },
+        "ffb7e666a70151215b4c55c6268d7d72": {
+            "text": "Newsletter"
+        },
+        "42f3a9e486b04d5f643351a020883a4f": {
+            "text": "Dieser Newsletter ist nicht mehr verfügbar, oder der Link ist nicht vollständig."
+        },
+        "82481e6ef4be1eea058da58eefb77d12": {
+            "text": "Datenschutzbestimmungen"
+        },
+        "c0e14e5239449bdf02953546ed3f33a8": {
+            "text": "Anmeldung bestätigen"
+        },
+        "8b4910a6439f7a0f8ddacfd2abc79aa7": {
+            "text": "Dieser Link ist nicht mehr gültig. Entweder ist deine Anmeldung schon bestätigt oder der Link ist abgelaufen. In diesem Fall melde dich bitte noch einmal an."
+        },
+        "47e67d0aa2cae027526812c61df0fca9": {
+            "text": "Bitte bestätige, dass du diese Newsletter an %1$s erhalten möchtest: %2$s"
+        },
+        "f0f053fcef72a1831f289633f9139e58": {
+            "text": "Bitte bestätige, dass du den Newsletter an %s erhalten möchtest."
+        },
+        "25dc463700cfcc299d62dd4eea7afe38": {
+            "text": "Anmeldung bestätigen"
+        },
+        "3aefeefa2903f3a5022bff87251b3705": {
+            "text": "Danke! Deine Anmeldung ist bestätigt."
+        },
+        "4606d37ccd9e76037e8796731235d853": {
+            "text": "Dieser Link wurde bereits verwendet."
+        },
+        "359e2f5f5d26d0b15719d8e24a7ff69b": {
+            "text": "Vom Newsletter abmelden"
+        },
+        "bfa11c8f091ae17e7624df91619f854e": {
+            "text": "Das ist ein Beispiellink aus einer Testmail oder Vorschau. In verschickten Newslettern können sich Abonnenten hier abmelden."
+        },
+        "c2049a789e4bc7c33db80ad633253020": {
+            "text": "Zu diesem Link gibt es keine Anmeldung. Entweder ist er unvollständig oder du hast dich bereits abgemeldet und deine Daten wurden gelöscht."
+        },
+        "c1d601fb6a0953919b81c05ac198ad3b": {
+            "text": "Du hast dich bereits vom Newsletter abgemeldet."
+        },
+        "9ebb1c2affc751d294f47c7329119ad8": {
+            "text": "Daten ändern statt abmelden"
+        },
+        "f63ad2ab7fd01f86b026f78dcdb3d4d4": {
+            "text": "Welche Newsletter möchtest du an %s nicht mehr erhalten?"
+        },
+        "4182c8f19d40c7ca236a5f4f83faeb6b": {
+            "text": "Abmelden"
+        },
+        "a8b034ead75583aa788f157cef0932eb": {
+            "text": "Du wurdest von den ausgewählten Newslettern abgemeldet."
+        },
+        "2bb761e6cb12291d6076ec72a3da9d44": {
+            "text": "Möchtest du den Newsletter an %s nicht mehr erhalten?"
+        },
+        "948ae5088793af223fe59c3ba2ecdef5": {
+            "text": "Du bist abgemeldet und erhältst keine Newsletter mehr."
+        },
+        "05a10ce3c1e6639af9b0f1405fe7a082": {
+            "text": "Daten ändern"
+        },
+        "8fb9a54dcad9b76a0606d89e7a111df4": {
+            "text": "Das ist ein Beispiellink aus einer Testmail oder Vorschau. In verschickten Newslettern können Abonnenten hier ihre Daten ändern."
+        },
+        "d05d78d64c24e8f03de9e272adb44f40": {
+            "text": "Das Ändern der Daten über diesen Link wird nicht mehr angeboten. Bitte nimm Kontakt mit uns auf."
+        },
+        "2cd66ead34651a4aedc0def1281181b3": {
+            "text": "Der Newsletter ist derzeit nicht abonniert, deshalb gibt es keine Daten zu ändern. Eine neue Anmeldung ist jederzeit möglich."
+        },
+        "fedb436250d9c450cdb58aeeda2e19f4": {
+            "text": "Dieser Link gehört zu keinem Abonnement. Entweder ist er unvollständig oder das Abonnement wurde gelöscht. Nach einer neuen Anmeldung gilt der Link im neuesten Newsletter."
+        },
+        "72d88cc741ddb0bd0657d35d755a1b64": {
+            "text": "Die E-Mail-Adresse kannst du hier nicht ändern, weil eine neue Adresse erst bestätigt werden muss. Melde dich dafür bitte ab und mit der neuen Adresse wieder an."
+        },
+        "45f883c850d80c7ba869af9ced8ab1d3": {
+            "text": "Du erhältst den Newsletter an %s. Weitere Daten, die du ändern könntest, sind nicht gespeichert."
+        },
+        "806d0484192fa0115d29edbf8cf5dbc0": {
+            "text": "Diese Daten sind für %s gespeichert."
+        },
+        "43812484b3e2b890e73de34e7027e26b": {
+            "text": "Das kannst du ändern: %s."
+        },
+        "d91615cf3631a4cc85c20f973247ea23": {
+            "text": "Mindestens ein Newsletter muss ausgewählt bleiben."
+        },
+        "07131db035af656310966c872e4d47ee": {
+            "text": "Zur Website"
+        },
+        "05ef8201bc01d13578655f834589ec81": {
+            "text": "Zum Newsletter: Falls diese Adresse noch nicht angemeldet ist, erhältst du gleich eine eigene E-Mail. Bitte bestätige deine Anmeldung mit dem Link darin."
+        },
+        "d3d2e617335f08df83599665eef8a418": {
+            "text": "Schließen"
+        },
+        "fd594d20c02229d11b8f7891291a8ccc": {
+            "text": "Name und Adresse des Betreibers (Feld „Betreiber“)"
+        },
+        "96a27816b82c41447daa05d85c5a31d3": {
+            "text": "1. Verantwortlicher"
+        },
+        "c0a6891a4e1569736d26eabeca7f1c24": {
+            "text": "Verantwortlich für die Verarbeitung Ihrer personenbezogenen Daten für den Newsletter von {site} ist:"
+        },
+        "28f6b23ee8b7e54f00edf769c334cb97": {
+            "text": "Betreiber mit Überschrift, leer ohne Eintrag"
+        },
+        "c24caee681c0fe42bbef056b68c81e15": {
+            "text": "Antwortadresse, sonst die Absenderadresse"
+        },
+        "80d7429f08bd98667436c0321b488a68": {
+            "text": "Domain der Website"
+        },
+        "83adf78fd14ac5e3b88f9cb16f13fce1": {
+            "text": "Tage, bis unbestätigte Anmeldungen gelöscht werden"
+        },
+        "99a5f68adfbac01ad51bf7e938606b6d": {
+            "text": "Tage, bis abgemeldete Adressen gelöscht werden"
+        },
+        "956ddefdcc153f83d9f1ebaf491536ea": {
+            "text": "Anrede, sofern Sie diese freiwillig angeben, um Sie persönlich ansprechen zu können"
+        },
+        "fd4363aa085ea576390dff404a0e4795": {
+            "text": "Satz zur Anrede, leer, wenn das Formular nicht danach fragt"
+        },
+        "96a37089aca0816343de2b4eb1371f33": {
+            "text": "Vorname und Nachname, um Sie persönlich ansprechen zu können"
+        },
+        "16ca08c6588545ab51acc99fe7c2925b": {
+            "text": "Vorname und Nachname, sofern Sie diese freiwillig angeben, um Sie persönlich ansprechen zu können"
+        },
+        "b5a128e3387a43e8561cba13d5c4846e": {
+            "text": "Satz über die Namen, leer, wenn das Formular nicht danach fragt"
+        },
+        "1b0aa6b891f165ffa7f67573a7435368": {
+            "text": "Die von Ihnen gewählten Newsletter"
+        },
+        "830a9905937eca269c648fe26e7b9134": {
+            "text": "Satz über die gewählten Newsletter, leer bei nur einer Liste"
+        },
+        "c488c5fd35228dbd78b273f07c89a349": {
+            "text": "Wenn Sie mehrere Newsletter abonniert haben, werden Ihre Daten gelöscht, sobald Sie sich von allen abgemeldet haben. Die Speicherfrist gilt für jede Anmeldung einzeln."
+        },
+        "fad82fb81bc6e6468aef036672a4d94a": {
+            "text": "Satz über die Löschung bei mehreren Newslettern, leer bei nur einer Liste"
+        },
+        "acc8c31bbb28ed32c1664a2fba359174": {
+            "text": "Ihr Name und Ihre Anrede werden entfernt, sobald Sie sich abmelden."
+        },
+        "de3343db345658dab6cef7f6b32a6289": {
+            "text": "Ihr Name wird entfernt, sobald Sie sich abmelden."
+        },
+        "d6a454fc51d0fd0e705d443d10e400db": {
+            "text": "Ihre Anrede wird entfernt, sobald Sie sich abmelden."
+        },
+        "80591437df7bbeff3ce79eddd7a3c76e": {
+            "text": "Satz über die Löschung der Namen, leer, wenn das Formular nicht danach fragt"
+        },
+        "2ead5cd30ab6c3266921434506c65418": {
+            "text": "Server-Logs, insbesondere IP-Adressen sowie Datum und Uhrzeit der Zugriffe, werden in der Regel spätestens %d Tage nach ihrer Erhebung gelöscht."
+        },
+        "9ad2e4d308dd36b22eca39507250e658": {
+            "text": "Server-Logs, insbesondere IP-Adressen sowie Datum und Uhrzeit der Zugriffe, werden nur so lange gespeichert, wie es für den sicheren Betrieb der Website erforderlich ist."
+        },
+        "037f9e6167d0fe29c854f5c8f55684e0": {
+            "text": "Satz über die Server-Logs (Feld „Speicherdauer der Server-Logs“)"
+        },
+        "bb0efce197d9c51bc52d5b5246e983b4": {
+            "text": "Datenschutzbeauftragte Person"
+        },
+        "412b82f845f59e330ac1d34a2fb2f535": {
+            "text": "Datenschutzbeauftragte Person:"
+        },
+        "cc41997f6cbdec555716ba8d3c33f757": {
+            "text": "Datenschutzbeauftragte Person mit Überschrift, leer ohne Angabe oder wenn es der Betreiber ist"
+        },
+        "ae4709331af5f20cefebd3d1e658c73c": {
+            "text": "Zuständige Datenschutzbehörde"
+        },
+        "ce08d81e8a19ef7a6a11c1a95e907f38": {
+            "text": "Datenschutzbehörde mit Überschrift, leer, wenn keine angegeben ist"
+        },
+        "7f5257a9ca604ee2843c91603846b987": {
+            "text": "2. Welche Daten wir verarbeiten"
+        },
+        "82c53c4b0fe3f171df33d1ebaa4d23e4": {
+            "text": "Wenn Sie sich zum Newsletter anmelden, speichern wir:"
+        },
+        "198584454b0ce1101ff5b50323325aa8": {
+            "text": "Ihre E-Mail-Adresse"
+        },
+        "572d217ef35026aa31b42b0e5c4f39d8": {
+            "text": "Sprache der Seite sowie Zeitpunkt der Anmeldung, der Bestätigung und der Abmeldung"
+        },
+        "6ce18c0cccc4a5e15ac329bb3fe8537c": {
+            "text": "Die Anmeldung ist erst gültig, wenn Sie diese mit dem Link in der Bestätigungsmail und dem Button auf der Seite, die sich öffnet, bestätigt haben (Double-Opt-in). So kann niemand anderer Ihre Adresse anmelden."
+        },
+        "66c1f6fb1861eec38c477ff20a017262": {
+            "text": "Wir zeichnen nicht auf, ob Sie einen Newsletter öffnen oder welche Links Sie anklicken."
+        },
+        "3c4b70eb3602a35e232c2ebc4d845643": {
+            "text": "3. Zweck und Rechtsgrundlage"
+        },
+        "586041f3c4353caef2012253dc4f278b": {
+            "text": "Wir verwenden Ihre Daten nur, um Ihnen den Newsletter zu senden und Ihre Einwilligung nachweisen zu können. Rechtsgrundlage ist Ihre Einwilligung gemäß Art. 6 Abs. 1 lit. a DSGVO. Die Einwilligung ist freiwillig."
+        },
+        "de7c7fcdecdc2dc675740556a7bf7efd": {
+            "text": "4. Empfänger"
+        },
+        "f616ef623bbcaf16876861ffc3986f7d": {
+            "text": "Wir verkaufen Ihre Daten nicht und geben sie nicht für Werbezwecke weiter. Technische Dienstleister, zum Beispiel für das Hosting der Website und den Versand von E-Mails, erhalten nur Zugriff, soweit dies für ihre Leistungen erforderlich ist. Soweit sie als Auftragsverarbeiter tätig sind, verarbeiten sie die Daten ausschließlich nach unseren Weisungen gemäß Art. 28 DSGVO."
+        },
+        "2a3fb5273ae1f4daaad347171c0f20fe": {
+            "text": "5. Speicherdauer"
+        },
+        "aff3422d2f5673947e7366cc5a5d5a46": {
+            "text": "Wir speichern Ihre Daten, solange Sie zum Newsletter angemeldet sind."
+        },
+        "a42e4da51e3898508d99042a182ef4a0": {
+            "text": "Anmeldungen, die nicht bestätigt werden, werden nach {pendingdays} Tagen automatisch gelöscht."
+        },
+        "11416985e29d6e339aa4863543c0d9b2": {
+            "text": "Nach der Abmeldung erhalten Sie keine Newsletter mehr. Ihre E-Mail-Adresse wird nach {unsubscribeddays} Tagen automatisch gelöscht."
+        },
+        "41e624d623c37f042c47226e1e54f0bf": {
+            "text": "6. Widerruf Ihrer Einwilligung"
+        },
+        "73fd04008a92fbab90c4b41eb3a53c76": {
+            "text": "Sie können Ihre Einwilligung jederzeit mit Wirkung für die Zukunft widerrufen: über den Abmeldelink in jedem Newsletter oder per E-Mail an {contactemail}. Die Rechtmäßigkeit der Verarbeitung bis zum Widerruf bleibt davon unberührt."
+        },
+        "5c8ea33491c366ff4d8a16e7f5a28d53": {
+            "text": "7. Ihre Rechte"
+        },
+        "f0f99417baa5c0ca7082f339a82eb42e": {
+            "text": "Unter den gesetzlichen Voraussetzungen haben Sie das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18) und Datenübertragbarkeit (Art. 20). Außerdem haben Sie das Recht, sich bei einer Datenschutz-Aufsichtsbehörde zu beschweren (Art. 77)."
+        },
+        "ecdbcfbfcf964e54df02ee373dc9800b": {
+            "text": "Datenauskunft oder Löschung:"
+        },
+        "202a41be46daa4e7c5429066ed09f3f1": {
+            "text": "Schreiben Sie dafür einfach eine E-Mail an {contactemail}."
+        },
+        "108aac6f8a1435afb1aedae134fef28a": {
+            "text": "Über den Link „Daten ändern“ in jedem Newsletter können Sie Ihre Daten selbst einsehen und berichtigen."
+        },
+        "0db377921f4ce762c62526131097968f": {
+            "text": "Allgemein"
+        },
+        "7ab02c4968e0b1abc4d618ea43cbb737": {
+            "text": "Bitte bestätige deine Anmeldung"
+        },
+        "fded4289aba6d1173fc2c82ec4a8098e": {
+            "text": "deinen Namen"
+        },
+        "5e387496e1ab16159e32a1401e225d50": {
+            "text": "deine Anrede"
+        },
+        "4376c376fc765a4f0dcc419663959ba1": {
+            "text": "die Sprache des Newsletters"
+        },
+        "572f576e07c966c8eb177258c946e27e": {
+            "text": "die Auswahl deiner Newsletter"
+        },
+        "833260d2130f1da4d78268f82b5d06ba": {
+            "text": "Titel der gewählten Listen"
+        },
+        "f457c3233f07750b9036fbeaa6e44db3": {
+            "text": "%1$s und %2$s"
+        },
+        "f2927639f9ea27c19043cb755d31ebb7": {
+            "text": "Was mit dem Link „Daten ändern“ geändert werden kann, zum Beispiel: deinen Namen und deine Anrede"
+        },
+        "3ac2bd394f51ee0a61f04b9bbaeb06db": {
+            "text": "Dein Name und deine Anrede werden dann sofort gelöscht, deine E-Mail-Adresse nach %d Tagen."
+        },
+        "11e4a585813a30a01742a92a4d796a13": {
+            "text": "Dein Name wird dann sofort gelöscht, deine E-Mail-Adresse nach %d Tagen."
+        },
+        "cf9821fff90d5ba1aa9663b3807840cd": {
+            "text": "Deine Anrede wird dann sofort gelöscht, deine E-Mail-Adresse nach %d Tagen."
+        },
+        "315812087808e28d82513aa8f1b43b1f": {
+            "text": "Deine E-Mail-Adresse wird dann nach %d Tagen gelöscht."
+        },
+        "67c0275b524ca2deed155bd86eb84a1a": {
+            "text": "Satz über die Löschung der Daten nach der Abmeldung"
+        },
+        "9347819b732c45f03e74940b1d25106c": {
+            "text": "Unser letzter Newsletter:"
+        },
+        "41eff7db1772e52846da8ae502991fdb": {
+            "text": "Link zum letzten Newsletter, der an eine der gewählten Listen verschickt wurde, leer, wenn es keinen gibt"
+        },
+        "033bd94b1168d7e4f0d644c3c95e35bf": {
+            "text": "TEST"
+        },
+        "af4a9762622ee0bbcb91c3d98a0ecf29": {
+            "text": "Hallo {firstname},"
+        },
+        "45434c1d09964f83e11cc359efad5a4d": {
+            "text": "schön, dass du dabei bist! Deine Anmeldung ist bestätigt. Ab jetzt informieren wir dich per E-Mail über Neuigkeiten."
+        },
+        "16d6ea4a4972916a099b251336e5496d": {
+            "text": "Am Ende jeder E-Mail findest du drei Links:"
+        },
+        "daf8153be003f38962eec245f5c511a0": {
+            "text": "Am Ende jeder E-Mail findest du diese Links:"
+        },
+        "98dde6ddd007b5e54cfdd74b06ff9015": {
+            "text": "Hier kannst du {changeable} anpassen. Deine E-Mail-Adresse lässt sich dort nicht ändern. Melde dich dafür einfach mit der neuen Adresse an und mit der alten ab."
+        },
+        "f025f24dfc20622b85b13823a4f5f69f": {
+            "text": "Daten ändern:"
+        },
+        "7b698a28665b2c2b7a4a7814d9a6e246": {
+            "text": "Du kannst dich jederzeit abmelden. Klicke auf den Link und bestätige die Abmeldung auf der Seite, die sich öffnet. Bekommst du mehrere Newsletter, wählst du dort aus, welche du abbestellen möchtest. Deine Daten werden erst gelöscht, wenn du alle abbestellt hast."
+        },
+        "ab54dceab2a0806a6113291da8bc98de": {
+            "text": "Du kannst den Newsletter jederzeit abbestellen. Klicke auf den Link und bestätige die Abmeldung auf der Seite, die sich öffnet. Danach bekommst du keine Newsletter mehr."
+        },
+        "853e96277c41e3f6e5650d16f3110a04": {
+            "text": "Abmelden:"
+        },
+        "1faf8fb27eb5fbf8a7c6254117216824": {
+            "text": "Hier liest du, welche Daten wir speichern, wofür wir sie verwenden und welche Rechte du hast. Möchtest du wissen, was wir über dich gespeichert haben, oder deine Daten löschen lassen? Dann schreib uns einfach an {contactemail}."
+        },
+        "cc35744a920965f30de53e8f54149eed": {
+            "text": "Datenschutz:"
+        },
+        "1b37e62352ec11fb7212bf44503ae4a7": {
+            "text": "Viele Grüße\n{operator}"
+        },
+        "0c5d6df85a4043f69d14e20c44bed88b": {
+            "text": "Bitte bestätige deine Newsletter-Anmeldung"
+        },
+        "463ec4edde7a26f485c4a32425612210": {
+            "text": "Hallo {firstname},\n\ndanke für dein Interesse an: {lists}\n\nBitte bestätige deine Anmeldung mit diesem Link und danach mit dem Button auf der Seite, die sich öffnet:\n\n{confirmlink}\n\nWenn du dich nicht angemeldet hast, kannst du diese E-Mail ignorieren. Ohne Bestätigung erhältst du keinen Newsletter."
+        },
+        "9b077dc3af61429854c324bee1b681c9": {
+            "text": "Hallo {firstname},\n\ndanke für dein Interesse an unserem Newsletter. Bitte bestätige deine Anmeldung mit diesem Link und danach mit dem Button auf der Seite, die sich öffnet:\n\n{confirmlink}\n\nWenn du dich nicht angemeldet hast, kannst du diese E-Mail ignorieren. Ohne Bestätigung erhältst du keinen Newsletter."
+        },
+        "73bad02bc2f70e0d121eeb177bdfeaf1": {
+            "text": "Willkommen bei unserem Newsletter!"
+        },
+        "25c49677598917fe68956dcadce494e8": {
+            "text": "Anrede, leer, wenn sie nicht bekannt ist"
+        },
+        "101dcc25e0719ff2ee1ff401333641f5": {
+            "text": "Vorname, leer, wenn unbekannt"
+        },
+        "6e91ae3bfa36ffcbe46f03889d7e5e69": {
+            "text": "Nachname, leer, wenn unbekannt"
+        },
+        "8a2ce1a40f6e377739066822e3141a52": {
+            "text": "E-Mail-Adresse des Empfängers"
+        },
+        "210595be77cd8765d1a1479f04dfb4ef": {
+            "text": "Button zur verlinkten Seite. Ohne diesen Platzhalter wird er am Ende eingefügt."
+        },
+        "7ce39ab685a04a4ddd8adbcef235add7": {
+            "text": "Link „Im Browser ansehen“. Ohne diesen Platzhalter wird er so eingefügt, wie es in der Modulkonfiguration eingestellt ist."
+        },
+        "f7e9c81057925bd1aebefe55cae46c5b": {
+            "text": "Persönlicher Link „Daten ändern“. Ohne diesen Platzhalter wird er am Ende eingefügt, wenn er in der Modulkonfiguration eingeschaltet ist."
+        },
+        "4d01d9994a637856c885a93428143a66": {
+            "text": "Abmeldelink. Ohne diesen Platzhalter wird er am Ende eingefügt."
+        },
+        "89f14327e90087d5be41c0182d455cd4": {
+            "text": "Link „Datenschutz“ zum Datenschutzhinweis. Ohne diesen Platzhalter wird er am Ende eingefügt."
+        },
+        "501269740ee9a968ec9e7ea9863fc522": {
+            "text": "Du erhältst diese E-Mail, weil du unseren Newsletter abonniert hast."
+        },
+        "1f021d75648557344c832e089aaf2c4f": {
+            "text": "Im Browser ansehen"
+        },
+        "7e7397a7b79323762c61941fc0e6b5f9": {
+            "text": "Datenschutz"
+        },
+        "54e5f3b64df98628f42f07f5e91979b0": {
+            "text": "Abmelden über den Link in deiner E-Mail"
+        },
+        "da9e1f5a6ce74d9734b2b5a969ff4fa5": {
+            "text": "Auf der Website weiterlesen"
+        },
+        "2b95993380f8be6bd4bd46bf44f98db9": {
+            "text": "Maria"
+        },
+        "ad695f53ae7569fb981fc95598e27e67": {
+            "text": "Muster"
+        },
+        "8436276c6098aa64e0ea9d18d86beb79": {
+            "text": "Datenschutz-Anfragen zum Newsletter beantworten (FrontendNewsletter)"
+        },
+        "7e9c9577d4f5e98f800f4a58c7370fac": {
+            "text": "Newsletter „%s“"
+        },
+        "b357b524e740bc85b9790a0712d84a30": {
+            "text": "E-Mail-Adresse"
+        },
+        "c69a98e13eae87bc0ca8735329bf3a5d": {
+            "text": "Anrede"
+        },
+        "20db0bfeecd8fe60533206a2b5e9891a": {
+            "text": "Vorname"
+        },
+        "8d3f5eff9c40ee315d452392bed5309b": {
+            "text": "Nachname"
+        },
+        "4994a8ffeba4ac3140beb89e8d41f174": {
+            "text": "Sprache"
+        },
+        "ec53a8c4f07baed5d8825072c89799be": {
+            "text": "Status"
+        },
+        "cb9825426eb2cb8cbaf6a72027f5508a": {
+            "text": "angemeldet"
+        },
+        "a0f3989413b6844199f56f1744803063": {
+            "text": "abgemeldet"
+        },
+        "92b45f60f6df88b13813d66641bb8bc3": {
+            "text": "nicht bestätigt"
+        },
+        "8847f583c605233f07204980addfd552": {
+            "text": "Angemeldet am"
+        },
+        "a9599d1152c8839cc157b3806db9b64e": {
+            "text": "E-Mail-Adresse bestätigt am"
+        },
+        "213398457622c204610f01e640e1239a": {
+            "text": "Abgemeldet am"
+        },
+        "c4bee48b3902c449e2495d112490eef6": {
+            "text": "Noch nicht an Sie versendete Newsletter"
+        },
+        "32aa1c925e22ef888c9641e251462999": {
+            "text": "Auskunft über die gespeicherten Daten"
+        },
+        "d1eb847087e0301077f3a5514805170e": {
+            "text": "Newsletter von %s: gespeicherte Daten"
+        },
+        "8ed8d196c4c3d4c8eac540a54f47bd4b": {
+            "text": "Sie haben angefragt, welche personenbezogenen Daten wir über Sie speichern. Unten finden Sie alle Daten zu Ihrer E-Mail-Adresse aus unserem Newsletter und danach den Datenschutzhinweis mit den Zwecken, den Rechtsgrundlagen, den Empfängern, der Speicherdauer und Ihren Rechten."
+        },
+        "0eceeb45861f9585dd7a97a3e36f85c6": {
+            "text": "Erstellt"
+        },
+        "8a84af7dc6d45eab2b59ef072ad068d2": {
+            "text": "Ihre Daten je Newsletter"
+        },
+        "56991cac3c515a23176b9afc5da3b3a4": {
+            "text": "Zu dieser E-Mail-Adresse sind keine Daten gespeichert."
+        },
+        "1f3c2b22fe8a8874ed5013125ff360a3": {
+            "text": "Datenschutzhinweis"
+        },
+        "3a1ed905045e5cf29efec452131f9403": {
+            "text": "Seite %1$d von %2$d"
+        },
+        "e71f33dcd7f08ba5fd575b095aed4080": {
+            "text": "daten-newsletter"
+        },
+        "5ff08a456ee53055a19ad02703c880e0": {
+            "text": "Ihre Anfrage: Ihre Daten aus unserem Newsletter"
+        },
+        "ed87215bb882253b63f837942975c9b8": {
+            "text": "Guten Tag,\n\nwie gewünscht finden Sie im Anhang alle personenbezogenen Daten, die wir zu Ihrer E-Mail-Adresse aus unserem Newsletter speichern, als PDF-Datei und als JSON-Datei (maschinenlesbar).\n\nDas PDF enthält außerdem den Datenschutzhinweis mit den Zwecken, den Rechtsgrundlagen, den Empfängern, der Speicherdauer und Ihren Rechten.\n\nWenn Sie Fragen haben oder Ihre Daten gelöscht haben möchten, antworten Sie einfach auf diese E-Mail.\n\nMit freundlichen Grüßen"
+        },
+        "e4c59d4886a08fc06a4f37face87a26c": {
+            "text": "Ihre Daten"
+        },
+        "78e8eaa33b1930e23d6b57bb4827fd70": {
+            "text": "Frau"
+        },
+        "2c9b5b15a6d3cc951ca57c65e4966fd3": {
+            "text": "Herr"
+        },
+        "dd3195ced9c1810388e28ca2b4eb921f": {
+            "text": "keine Angabe"
+        },
+        "b7ef761790cd2e666acfad59ab98b478": {
+            "text": "Betreff und Text sind ausgefüllt"
+        },
+        "baaddb74fbefc9bfdcbe668106374ac2": {
+            "text": "%d aktiver Abonnent"
+        },
+        "6f21cfffa74c3d44e195bcdb5cd93c5c": {
+            "text": "%d aktive Abonnenten"
+        },
+        "d53e9c967abfbf57081be65a13d91187": {
+            "text": "In der gewählten Liste gibt es keine aktiven Abonnenten"
+        },
+        "60cf7ad88dd4e28a666e75ad282e880f": {
+            "text": "Es wurde noch keine Testmail verschickt"
+        },
+        "07d8ea0d76e203b959083ee7fae25c12": {
+            "text": "Seit der letzten Änderung wurde keine Testmail verschickt"
+        },
+        "1475c31dd9b3b3795ffad2d17f783ba6": {
+            "text": "Testmail verschickt"
+        },
+        "42896a0b49b7ca711f2234b7caf2a955": {
+            "text": "Die Seite „%s“ ist nicht öffentlich. Der Button dazu wird weggelassen, bis Besucher die Seite öffnen können."
+        },
+        "7cd3f7b0a756838a8d4107a5dc6e69b1": {
+            "text": "Alle Links lassen sich öffnen (%d)"
+        },
+        "13820764237db59b8bb77d0cf6fd10c4": {
+            "text": "Der Betreff fehlt"
+        },
+        "00c62161c43a59dfd37c029dd6bf7123": {
+            "text": "Der Text fehlt"
+        },
+        "1b188325ec056c024006126c953b9a94": {
+            "text": "%1$s: Die Übersetzung fehlt. %2$d Abonnent mit dieser Sprache bekommt den Text in der Standardsprache."
+        },
+        "591afe365796aaf4ac88359a4728eb8c": {
+            "text": "%1$s: Die Übersetzung fehlt. %2$d Abonnenten mit dieser Sprache bekommen den Text in der Standardsprache."
+        },
+        "80b6a1e275de3c3f572a6eb3e842e182": {
+            "text": "%s: Der Text fehlt. Diese Abonnenten bekommen den Newsletter in der Standardsprache."
+        },
+        "793f152d84886d6fad85bf6108f545c2": {
+            "text": "%s: Der Betreff fehlt. Der Betreff in der Standardsprache wird verwendet."
+        },
+        "bf83fa6836fb074482205d7eef69a54e": {
+            "text": "Unbekannter Platzhalter, er würde so in der E-Mail stehen: %s"
+        },
+        "16125c44694d17a002d7ba8dcfbf4633": {
+            "text": "%d Bild ohne Beschreibung"
+        },
+        "086ad1211a58eeb601987b3f78b6fd7a": {
+            "text": "%d Bilder ohne Beschreibung"
+        },
+        "e3fc51e14ccfba77c0e66bbdd8349cd0": {
+            "text": "Das Bild %1$s ist sehr groß (%2$s MB) und lädt am Handy langsam"
+        },
+        "5058f1af8388633f609cadb75a75dc9d": {
+            "text": ","
+        },
+        "289c5b93e457fae5af512cfab26cf881": {
+            "text": "Link ohne vollständige Adresse (https://...): %s"
+        },
+        "e2c38a5931b9d314c4cff0f63699c8b6": {
+            "text": "Link mit zu vielen Weiterleitungen: %s"
+        },
+        "a778ec10f854858fba208894b8da121b": {
+            "text": "Dieser Link konnte nicht geprüft werden: %s"
+        },
+        "6a58658d73d541f7d2c20c7d356242ca": {
+            "text": "Ein Link führt ins Leere, die Seite gibt es nicht: %s"
+        },
+        "382767dd9236a83061ac1c72c4b3c67b": {
+            "text": "Diese Website lehnt die Prüfung ab, bitte öffne den Link selbst: %s"
+        },
+        "ec52e01b1d2cda6c5d1adfc4e3bc8877": {
+            "text": "Die Seite meldet einen Fehler ({status}): %s"
+        },
+        "2a112682fc922a95e64063e8b7c6410b": {
+            "text": "Ein Link ist nicht erreichbar: %s"
+        },
+        "567e43e09d09cb6234ac4696bc6f819c": {
+            "text": "Cronjob aktiv, letzter Lauf: %s"
+        },
+        "35e710b1b8b3eee6c2afff304dc3168b": {
+            "text": "Der Cronjob ist seit %s nicht mehr gelaufen: LazyCron übernimmt die Arbeit (bei Seitenaufrufen)."
+        },
+        "bd6d9d94718b5250e8682871acd6a860": {
+            "text": "Noch kein Cronjob eingerichtet: LazyCron übernimmt die Arbeit (bei Seitenaufrufen)."
+        },
+        "200f4b51447dbf7ae36c04adda62cc33": {
+            "text": "Formular auf einer Seite anzeigen"
+        },
+        "549149fe66b871749763beb8777844c3": {
+            "text": "Füge diese Zeile in eine Template-Datei ein:"
+        },
+        "21aef67e8d12503aff027385d0a7867f": {
+            "text": "Vor- und Nachname"
+        },
+        "9a288c8e49c0a6f019d346d4e8fa7c00": {
+            "text": "Nicht abfragen"
+        },
+        "ebb061953c0454b2c8ee7b0ac615ebcd": {
+            "text": "Optional"
+        },
+        "b651efdb98a5d6bd2b3935d0c3f4a5e2": {
+            "text": "Pflichtfeld"
+        },
+        "ee9da0e43e6c67aeaf29766808fd1daf": {
+            "text": "Frage nur Daten ab, die du brauchst: Für einen Newsletter genügt die E-Mail-Adresse."
+        },
+        "adff6950dbbda529a69716901d011046": {
+            "text": "Platzhalter {gender} in den E-Mails. Niemand muss eine Anrede wählen: Das Formular hat immer eine Option dafür."
+        },
+        "52aa08d0426015641a4f8b83bc0810e6": {
+            "text": "Anreden"
+        },
+        "4ba9a202424155c954b101bdbfe8216c": {
+            "text": "Auswahl im Formular, ein Eintrag pro Zeile."
+        },
+        "48f4819accf3978f9d823e8efbaee8c1": {
+            "text": "Wird nicht verwendet, wenn das Feld mit dem Geschlecht (unten) ein Optionen- oder Seitenreferenzfeld ist: Das Formular bietet dann die Auswahl dieses Feldes an."
+        },
+        "7c44e65b8e0e3ee2e97cefed04ae41b2": {
+            "text": "Option ohne Anrede"
+        },
+        "5b940fbb0ac0606d743753d650b8870e": {
+            "text": "Das Formular bietet diese Option immer als letzte an. Dann wird nichts gespeichert und {gender} bleibt leer."
+        },
+        "e027a9a1bc6644e13097c3e8549c8cb2": {
+            "text": "Angemeldete Benutzer"
+        },
+        "80217b08f9b8aa215f67afadd54cb324": {
+            "text": "Wähle die Felder des User-Templates mit diesen Daten. Das Formular ist dann für angemeldete Benutzer ausgefüllt, auch mit der E-Mail-Adresse des Kontos. Sie können die Daten vor dem Absenden ändern."
+        },
+        "bd42effea7f3d4b6d94cba1893fcfd4c": {
+            "text": "Es werden nur Felder ausgefüllt und gespeichert, nach denen das Formular fragt (Einstellungen oben)."
+        },
+        "6fd8a0f222369d383af9dafaae523ec1": {
+            "text": "Feld mit dem Geschlecht"
+        },
+        "42e49558970f11e86c04d89c6d9edfc3": {
+            "text": "Feld mit dem Vornamen"
+        },
+        "b7495202067e02a2e73c850febaa77fa": {
+            "text": "Feld mit dem Nachnamen"
+        },
+        "6adf97f83acf6453d4a6a4b1070f3754": {
+            "text": "Keines"
+        },
+        "1ace1684aabc590e33ebc1cfdec25847": {
+            "text": "Das User-Template hat noch kein passendes Feld: Füge eines unter Setup > Templates > user hinzu."
+        },
+        "ebd08d82319ee5ab05ba6240e76cf81d": {
+            "text": "Optionen und Seitenreferenz (Einzelauswahl): Das Formular bietet dieselbe Auswahl an, ohne \"Divers\". Text: Der Eintrag der Liste oben mit demselben Text wird ausgewählt, erkannt werden auch zum Beispiel Frau, Herr, Ms, Mr, female, male, w, f und m."
+        },
+        "22e0791df8518b856f3774f8e0a7638e": {
+            "text": "Speicherfristen"
+        },
+        "9e084c33740900f3b3968cf2e9d8433d": {
+            "text": "Nur aktive Abonnenten werden dauerhaft gespeichert. Alle anderen Daten werden automatisch gelöscht."
+        },
+        "cd23b2ddc141fac9419683cdeebe0780": {
+            "text": "Unbestätigte Anmeldungen löschen nach (Tage)"
+        },
+        "6b3f4b906ded3e2df8831b74d8a9b5a8": {
+            "text": "So lange ist der Bestätigungslink gültig."
+        },
+        "6eab23d916738431cb46de96a22c62bc": {
+            "text": "Abgemeldete Adressen löschen nach (Tage)"
+        },
+        "3b74178d56b13282e33553a2c77b2dc6": {
+            "text": "Die Namen werden sofort bei der Abmeldung entfernt."
+        },
+        "427ad5ca27e6d91e8ebd2eb409d17dbc": {
+            "text": "Datenschutzbestimmungen des Newsletters"
+        },
+        "0a7f5eecdb3ebe731312e7630691da75": {
+            "text": "Besucher müssen diesen Text mit einer Checkbox im Anmeldeformular akzeptieren. Er öffnet sich in einem Dialogfenster."
+        },
+        "e5f10cca5fe9e80cb8997b6160414406": {
+            "text": "Seite für die Links in den E-Mails"
+        },
+        "06d3c719d42afe58d9e031cb52f2cd2a": {
+            "text": "Die Links zum Bestätigen und Abmelden öffnen diese Seite. Wähle die Seite mit dem Anmeldeformular, damit der Button im Design deiner Website erscheint. Auf einer Seite ohne das Formular wird eine einfache Seite mit dem Button angezeigt."
+        },
+        "fdd0a6ad199d4ad66ac62880a54adc6e": {
+            "text": "Leer: die Startseite."
+        },
+        "7d06182c98480873fd25664fb3f7a698": {
+            "text": "Absenderadresse"
+        },
+        "812948330f3555d4fe015414a449040a": {
+            "text": "Leer: %s"
+        },
+        "90ed58883831551ef960da4f7cde1240": {
+            "text": "Absendername"
+        },
+        "3ce26b05ba69e16a4c7ab63b37b6a29b": {
+            "text": "Antwortadresse"
+        },
+        "1cfd56ff3b03aee062fda65c3a25b343": {
+            "text": "Leer: Antworten gehen an die Absenderadresse."
+        },
+        "13a44cb3c08c1c40a3c5b62152538ee8": {
+            "text": "E-Mail-Template"
+        },
+        "0588b38db12c2d076ff34c1da888d655": {
+            "text": "Farbe des Buttons"
+        },
+        "52f9f9d937485f32bb90807c32168b82": {
+            "text": "Leer lassen, um das Aussehen des Buttons aus der E-Mail-Vorlage zu übernehmen (CSS-Regel \"a.button\")."
+        },
+        "c29e7431d5c8c9b953caf5ce6e20bd8f": {
+            "text": "Beispiel: #2a6ebb. Die Schrift wird weiß oder dunkel, je nachdem, was besser lesbar ist."
+        },
+        "ca9c7ca707e9b48db357a7f27ff31b8b": {
+            "text": "Link „Im Browser ansehen“"
+        },
+        "0f1f76897e47483a5a636fc2b2208897": {
+            "text": "Öffnet den Newsletter auf deiner Website, falls ein Mailprogramm ihn schlecht darstellt. Die Seite enthält keine persönlichen Daten und ist nirgends verlinkt."
+        },
+        "52f8e5ab8a1887ea8fb80643d3549ffa": {
+            "text": "Am Anfang des Newsletters"
+        },
+        "560a8d02f81b49bb8a6ed92dec449b23": {
+            "text": "Am Ende des Newsletters"
+        },
+        "823f295780293d99df1821835365ec24": {
+            "text": "Nur an der Stelle des Platzhalters {browserlink}"
+        },
+        "3f6b5bb1eec5a4f9b7d4afad111ae75a": {
+            "text": "Abonnenten dürfen ihre Daten selbst ändern"
+        },
+        "de3fdfecb43f0b126e3526f08c39e7a7": {
+            "text": "Jeder Newsletter bekommt einen persönlichen Link „Daten ändern“. Er öffnet ein Formular für Anrede, Name, Sprache und Listen."
+        },
+        "5ef3e8cb460ed8a3c7784e17de414f29": {
+            "text": "Wer die E-Mail hat, kann den Link öffnen, auch wenn sie weitergeleitet wurde. Das gilt ebenso für den Abmeldelink."
+        },
+        "51466d90af59e5b6a0df9ee9a0fed846": {
+            "text": "Betreff der Bestätigungsmail"
+        },
+        "12e48ac83e508cfad6570734fcee657a": {
+            "text": "Text der Bestätigungsmail"
+        },
+        "eac6ea6203485d03ce58c56667a74d54": {
+            "text": "Platzhalter: {confirmlink} (erforderlich), {lists}, {gender}, {firstname}, {lastname}, {email}."
+        },
+        "f1cd484d203a57791594108266b07cd3": {
+            "text": "Leer: der Text des Moduls."
+        },
+        "0f98b7f230f3c91292f0de4c99e263f2": {
+            "text": "Anmeldung"
+        },
+        "9790b70b0772c3b35108155cf340f315": {
+            "text": "E-Mails"
+        },
+        "cd398a41e889e7c964b7e15396b51dd0": {
+            "text": "Willkommensmail"
+        },
+        "bd908db5ccb07777ced8023dffc802f4": {
+            "text": "Links"
+        },
+        "e4b0c2b6d59cb4cf3e169a9886008087": {
+            "text": "Versand"
+        },
+        "258be8b860a27c7c7d37b589541d0fe8": {
+            "text": "E-Mails pro Paket"
+        },
+        "eb28352b8ccf5e1071229ebe12911b0d": {
+            "text": "Beachte die Grenzen deines Hosters (oft 100 bis 500 E-Mails pro Stunde)."
+        },
+        "614ca3a114b9e77f0d1066f5f31a6a11": {
+            "text": "Pause zwischen zwei E-Mails (Millisekunden)"
+        },
+        "00f99683c928cee670bed34e98a924ed": {
+            "text": "Minuten zwischen zwei Paketen"
+        },
+        "6d859898b11eb9bc3a81d63696ab0e6a": {
+            "text": "Schlüssel der Webcron-URL"
+        },
+        "6bfc1d0fa916357cc9ba41d09cbfd64b": {
+            "text": "Geheimer Teil der Webcron-URL. Leere das Feld und speichere, um einen neuen Schlüssel zu bekommen."
+        },
+        "ae175ea7bb9516d66bbd697e498d5396": {
+            "text": "Cronjob"
+        },
+        "b8b474f1437758ca985ff1d3bde23ae1": {
+            "text": "Empfohlen: ein Cronjob auf dem Server, der jede Minute läuft:"
+        },
+        "739bd9dede26238ea06a26893029cd77": {
+            "text": "Ohne Cronjobs auf dem Server: Ein Webcron-Dienst (z. B. cron-job.org) ruft diese URL jede Minute auf:"
+        },
+        "a662995aab492e26409c4c2c52abed2a": {
+            "text": "Das Modul hält das oben eingestellte Intervall ein, auch wenn es öfter aufgerufen wird. Solange kein Cronjob läuft (oder wenn er ausfällt), übernimmt LazyCron automatisch bei Seitenaufrufen."
+        },
+        "0ab984d91ab0a037bdf692bf0e73c349": {
+            "text": "Wichtig"
+        },
+        "3de97cd160f58b85348794264114abdf": {
+            "text": "Mustertext ohne Gewähr: Lass ihn rechtlich prüfen und passe ihn an, bevor du ihn verwendest."
+        },
+        "63d8c8a07873be1334e2dce841c2702a": {
+            "text": "Leer lassen, um den Wert aus FrontendForms (Data privacy settings) zu verwenden. Ein hier eingetragener Wert überschreibt ihn."
+        },
+        "1b5c218ee252bdf79c7e8a7d10d74691": {
+            "text": "Derzeit dieselbe Angabe wie beim Betreiber: Der Datenschutzhinweis zeigt diese Person deshalb nur einmal, als Betreiber."
+        },
+        "e1b3ec89ead7f83a9245ed5c9cacfdbf": {
+            "text": "Betreiber"
+        },
+        "8743cbada63f8c9558c44e614fe7640e": {
+            "text": "Name, Adresse, E-Mail-Adresse und Telefonnummer des Betreibers der Website."
+        },
+        "f3fbed2d8a2600f24e8ef23a7a968f57": {
+            "text": "Platzhalter {operator}."
+        },
+        "ec271913b3c0c62858ea7a6c76bb8477": {
+            "text": "Speicherdauer der Server-Logs"
+        },
+        "c2de9f929e2cc08521d2707d50bb3e3d": {
+            "text": "Anzahl der Tage, nach denen dein Hoster die Zugriffslogs des Webservers löscht. Das Modul hat keinen Zugriff auf diese Logs: Frage deinen Hoster."
+        },
+        "969789a5ae325f6e907648e06fe2659c": {
+            "text": "Leer oder 0: Der Text nennt keine Zahl (Platzhalter {logrule})."
+        },
+        "5c85b2467a643408017594c50c73568c": {
+            "text": "Eigene Datenschutzbestimmungen"
+        },
+        "0c8c560b002dbfa42129ac3cdccfb3a4": {
+            "text": "Leer lassen, um den Mustertext weiter unten zu verwenden (in der Sprache des Besuchers). Auf mehrsprachigen Websites gibt es einen Tab pro Sprache; eine leere Sprache verwendet den Text der Standardsprache."
+        },
+        "d45d8cba4c7ac0d2d4b32b97b362ac3c": {
+            "text": "Platzhalter"
+        },
+        "1ba249ca5931f3c85fe44d354c2f274d": {
+            "text": "Mustertext"
+        },
+        "4d76073aa42d7b43459f21185f80409b": {
+            "text": "Kopiere ihn in das Feld oben, wenn du ihn ändern möchtest."
+        },
+        "b24f3f9fe13f290f0c44246a9c8b2e55": {
+            "text": "Seite mit eigenen Datenschutzbestimmungen"
+        },
+        "0e590d5f52497cba4520673017a5688d": {
+            "text": "Empfohlen: leer lassen. Die Checkbox im Formular öffnet dann den Text von oben in einem Dialogfenster. Wenn du eine Seite wählst, verlinkt die Checkbox stattdessen auf diese Seite."
+        },
+        "b51de2ca0e1c78749dbacae98b510e8c": {
+            "text": "Willkommensmail senden"
+        },
+        "1c905fbd56aff1523b001a0a4c863539": {
+            "text": "Neue Abonnenten bekommen sie sofort, nachdem sie ihre Anmeldung bestätigt haben. Importierte Abonnenten bekommen sie nicht, ebenso wenig jemand, der nur einen weiteren Newsletter dazunimmt."
+        },
+        "fe08ddc4b04a8b938397795fe1be2572": {
+            "text": "Betreff der Willkommensmail"
+        },
+        "a9efd3feda365205169ae964fef05145": {
+            "text": "Text der Willkommensmail"
+        },
+        "9ca471bdefeed4e3bf485dcdd8171049": {
+            "text": "Leer lassen, um den Mustertext unten zu verwenden. Die Links „Daten ändern“, „Abmelden“ und „Datenschutz“ werden am Ende ergänzt."
+        },
+        "b92ead9588db658d701544dea26e2870": {
+            "text": "Vorschau und Testmail"
+        },
+        "7651f10df179ee3da132b5bfd316a16a": {
+            "text": "Zeigt den gespeicherten Text: Speichere deine Änderungen zuerst."
+        },
+        "73945311f14fa23772a6a36d21176464": {
+            "text": "Vorschau öffnen"
+        },
+        "4bbad0cb395391da829458b1b022bd07": {
+            "text": "Das Feld enthält schon einen Text. Durch den Mustertext ersetzen?"
+        },
+        "3ade62a947865a9d60a35030e7f637b5": {
+            "text": "Der Mustertext wurde kopiert. Speichere, um ihn zu behalten."
+        },
+        "6a8336e54352ed3b3676318ac4b9f572": {
+            "text": "In das Feld oben kopieren"
+        },
+        "20c3a0405d42c3250f012db95cee522b": {
+            "text": "Der Platzhalter {confirmlink} fehlt. Bis er ergänzt ist, wird der Text des Moduls gesendet."
+        },
+        "b3a904ac1c0ae4ee53d62a98dcf84361": {
+            "text": "Bilder der Newsletter"
+        }
+    }
+}

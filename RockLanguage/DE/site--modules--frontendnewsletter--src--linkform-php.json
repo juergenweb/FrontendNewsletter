@@ -1,0 +1,12 @@
+{
+    "file": "site/modules/FrontendNewsletter/src/LinkForm.php",
+    "textdomain": "site--modules--frontendnewsletter--src--linkform-php",
+    "translations": {
+        "d04ccf61aef8e1107d25b84cf8e37d55": {
+            "text": "Newsletter"
+        },
+        "6191c749cbaaefcdd549ca304c63269a": {
+            "text": "Bitte wähle mindestens einen Newsletter."
+        }
+    }
+}
