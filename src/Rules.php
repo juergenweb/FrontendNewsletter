@@ -178,6 +178,43 @@ class Rules
     }
 
     /**
+     * Does a name contain a web address? The name is part of the confirmation email: nobody should be able to send
+     * advertising to others with it. A dot between a word and a capital letter is an abbreviation, e.g. "Dr.Max".
+     * @param string $name
+     * @return bool
+     */
+    public static function hasWebAddress(string $name): bool
+    {
+        return !preg_match(self::NAME_PATTERN, $name);
+    }
+
+    /** Names without a web address, also used as rule of the forms */
+    public const NAME_PATTERN = '~^(?!.*(?:[wW]{3}\s*\.|://|@|[\p{L}\p{N}-]\.\p{Ll}{2,}))~us';
+
+    /**
+     * Name of a registration for the emails. Email programs turn "word.word" into a link, "word. word" stays a text.
+     * @param string $name
+     * @return string '' for a web address
+     */
+    public static function safeName(string $name): string
+    {
+        return self::hasWebAddress($name) ? '' : (preg_replace('/(?<=[\p{L}\p{N}])\.(?=\p{L}{2,})/u', '. ', $name) ?? '');
+    }
+
+    /**
+     * Part of an IP address that is counted: one connection has a whole /64 network with IPv6
+     * @param string $ip
+     * @return string '' for addresses that say nothing about the visitor (local network, proxy of the website)
+     */
+    public static function visitorNetwork(string $ip): string
+    {
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return '';
+        }
+        return str_contains($ip, ':') ? bin2hex(substr((string)inet_pton($ip), 0, 8)) : $ip;
+    }
+
+    /**
      * Does the second contact (name, address, email, phone in lines) say nothing new compared to the first one?
      * Empty lines, spaces and upper/lower case do not matter; an additional line with a single word (the country) is
      * ignored. Any other additional line, e.g. another email address or a name, makes it a different contact.

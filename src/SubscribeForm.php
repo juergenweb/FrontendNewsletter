@@ -39,8 +39,12 @@ class SubscribeForm extends Form
         $this->module = $module;
         $this->listIds = $listIds;
         parent::__construct($id);
+        $minTime = $module->getMinTime();
+        if ($minTime !== null) { // null: the value of FrontendForms
+            $this->setMinTime($minTime);
+        }
 
-        $user = $module->getUserData(); // of the logged-in user, empty for guests
+        $user = $module->isPageCachedForUsers() ? ['email' => '', 'gender' => '', 'firstname' => '', 'lastname' => ''] : $module->getUserData(); // of the logged-in user, empty for guests
         if ((string)$module->get('askGender') !== '') {
             $this->addGender($user['gender']);
         }
@@ -107,6 +111,8 @@ class SubscribeForm extends Form
         if ($this->module->get('askGender') === 'required') {
             $gender->setRule('required');
         }
+        // an empty value is only checked by the rule required. subscribe() and updateSubscriber() check the value too
+        $gender->setRule('in', [...array_map('strval', array_keys($options)), Rules::NOT_SPECIFIED], true);
         $gender->setAttribute('autocomplete', 'honorific-prefix');
         if ($value !== '') {
             $gender->setDefaultValue($value);
@@ -128,6 +134,9 @@ class SubscribeForm extends Form
                 $field->setRule('required');
             }
             $field->setRule('lengthMax', 128);
+            [$pattern, $title] = [$field->getAttribute('pattern'), $field->getAttribute('title')];
+            $field->setRule('regex', Rules::NAME_PATTERN)->setCustomMessage($this->_('Please enter a name without a web address, and a space after abbreviations, for example "Dr. med.".'));
+            $field->setAttribute('title', $title)->setAttribute('pattern', $pattern); // the browser still checks the characters of the name
             $field->setAttribute('autocomplete', $autocomplete);
             if ($values[$name] !== '') {
                 $field->setDefaultValue($values[$name]);
@@ -146,7 +155,8 @@ class SubscribeForm extends Form
         $lists = new InputCheckboxMultiple('lists');
         $lists->setLabel($this->_('Newsletters'));
         $lists->alignVertical();
-        foreach (array_intersect_key($this->module->getLists(), array_flip($this->listIds)) as $listId => $list) {
+        $offered = array_intersect_key($this->module->getLists(), array_flip($this->listIds));
+        foreach ($offered as $listId => $list) {
             $text = htmlspecialchars($list['title'], ENT_QUOTES, 'UTF-8');
             $lists->addOption($text . ($list['description'] !== '' ? ' <small>' . htmlspecialchars($list['description'], ENT_QUOTES, 'UTF-8') . '</small>' : ''), (string)$listId);
         }
@@ -154,6 +164,7 @@ class SubscribeForm extends Form
             $lists->setDefaultValue(array_map('strval', $checked));
         }
         $lists->setRule('required')->setCustomMessage($this->_('Please choose at least one newsletter.'));
+        $lists->setRule('subset', array_map('strval', array_keys($offered)));
         $this->add($lists);
     }
 

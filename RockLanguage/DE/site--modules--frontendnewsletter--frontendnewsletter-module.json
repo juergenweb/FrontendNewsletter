@@ -209,6 +209,9 @@
         "66c1f6fb1861eec38c477ff20a017262": {
             "text": "Wir zeichnen nicht auf, ob Sie einen Newsletter öffnen oder welche Links Sie anklicken."
         },
+        "649db323747b144c061f6de25f5eca13": {
+            "text": "Um einen Missbrauch des Formulars zu verhindern, speichern wir für höchstens etwa 24 Stunden Codes, die aus deiner IP-Adresse und deiner E-Mail-Adresse berechnet werden. Die Adressen selbst sind darin nicht enthalten. Rechtsgrundlage ist unser berechtigtes Interesse am Schutz des Formulars (Art. 6 Abs. 1 lit. f DSGVO)."
+        },
         "3c4b70eb3602a35e232c2ebc4d845643": {
             "text": "3. Zweck und Rechtsgrundlage"
         },
@@ -401,6 +404,18 @@
         "ad695f53ae7569fb981fc95598e27e67": {
             "text": "Muster"
         },
+        "29fc413cfed6fb1516d38f7a1922b15b": {
+            "text": "Bitte trage die Domains dieser Website in site/config.php ein: $config->httpHosts. Ohne sie könnten andere eine falsche Domain in die Links der Bestätigungsmails bringen."
+        },
+        "d62fc8ebe5c022a1f24ce951b5c735f1": {
+            "text": "Newsletter schreiben und Abonnenten verwalten (FrontendNewsletter)"
+        },
+        "757745646758ba0d838b55dd3a92724c": {
+            "text": "Die Rolle %s gibt es bereits: Ihre Benutzer haben jetzt Zugriff auf die Newsletter und Abonnenten. Sie bleibt erhalten, wenn das Modul deinstalliert wird."
+        },
+        "b9c864c8cb5bd29d54c0a9ce8de289b9": {
+            "text": "Für den Zugriff auf die Newsletter ist jetzt die Rolle %1$s nötig. Benutzer mit diesen Rollen haben keinen Zugriff mehr: %2$s. Gib ihnen zusätzlich die neue Rolle."
+        },
         "8436276c6098aa64e0ea9d18d86beb79": {
             "text": "Datenschutz-Anfragen zum Newsletter beantworten (FrontendNewsletter)"
         },
@@ -586,6 +601,24 @@
         },
         "549149fe66b871749763beb8777844c3": {
             "text": "Füge diese Zeile in eine Template-Datei ein:"
+        },
+        "c27dd63db73e419378117fb8a4233c8f": {
+            "text": "Anmeldungen pro Stunde von derselben IP-Adresse"
+        },
+        "42d3e22d4550a0c2eac6e7a681b3b25c": {
+            "text": "Schützt vor Programmen, die viele Adressen eintragen. 0: keine Grenze."
+        },
+        "0551644ff6a9f14d500bb773510fc399": {
+            "text": "Wähle eine höhere Zahl, wenn sich viele Personen über denselben Internetanschluss anmelden, zum Beispiel bei einer Veranstaltung, oder wenn alle Besucher über einen Proxy auf die Website kommen. Zusätzlich schützt ein CAPTCHA (Einstellungen von FrontendForms)."
+        },
+        "fdea58ef9482b121e4d52a4d947f6445": {
+            "text": "Mindestzeit bis zum Absenden (Sekunden)"
+        },
+        "982fd3e6d0c4b60e04a2a572431c29a4": {
+            "text": "Wer das Anmeldeformular schneller absendet, wird wie ein Spam-Bot behandelt und muss kurz warten."
+        },
+        "0cdfaf46ef01f4bc38724222927921da": {
+            "text": "Leer: Es gilt der Wert aus FrontendForms (derzeit %d). 0: keine Prüfung. Nur für das Anmeldeformular: Die Formulare zum Bestätigen, Abmelden und Ändern der Daten haben nie eine Mindestzeit."
         },
         "21aef67e8d12503aff027385d0a7867f": {
             "text": "Vor- und Nachname"
@@ -872,8 +905,32 @@
         "6a8336e54352ed3b3676318ac4b9f572": {
             "text": "In das Feld oben kopieren"
         },
+        "396c0aebc631ca6e592d83412658a97b": {
+            "text": "Der Schlüssel braucht 16 bis 64 Buchstaben und Ziffern (keine Umlaute, Leerzeichen oder Sonderzeichen). Der bisherige Schlüssel gilt weiter."
+        },
+        "d52ced186a6a62c4bbb8a77cb44f5f9c": {
+            "text": "Der Schlüssel braucht 16 bis 64 Buchstaben und Ziffern (keine Umlaute, Leerzeichen oder Sonderzeichen). Ein neuer Schlüssel wurde erstellt: Ändere die Webcron-URL."
+        },
+        "aa00d3f2a573b9f7dc89799a81042b9d": {
+            "text": "Bitte gib die Farbe als Hex-Wert ein, zum Beispiel #2a6ebb. Die bisherige Einstellung bleibt."
+        },
+        "048b92024cb2c510b77d47c9b7b84aa0": {
+            "text": "Bitte gib eine Zahl ein. Die bisherige Einstellung bleibt."
+        },
+        "95baca5fa5e63a97ba5e9f9fa30ec66b": {
+            "text": "Besucher können diese Seite nicht öffnen, die Links in den E-Mails würden also nicht funktionieren. Die bisherige Einstellung bleibt."
+        },
         "20c3a0405d42c3250f012db95cee522b": {
             "text": "Der Platzhalter {confirmlink} fehlt. Bis er ergänzt ist, wird der Text des Moduls gesendet."
+        },
+        "af4a42fb2ff3accc72b8eac79e964872": {
+            "text": "Besucher können die Seite mit den Datenschutzbestimmungen nicht öffnen. Bis sie öffentlich ist, wird der Text des Moduls angezeigt."
+        },
+        "29b637ae92468a12a70e37d322c3b358": {
+            "text": "Die Datenschutzbestimmungen nennen keinen Betreiber der Website: Trage den Betreiber hier oder in FrontendForms ein."
+        },
+        "8e2645402a4cc0df811d1daa1a21fca0": {
+            "text": "%1$s: unbekannter Platzhalter %2$s"
         },
         "b3a904ac1c0ae4ee53d62a98dcf84361": {
             "text": "Bilder der Newsletter"

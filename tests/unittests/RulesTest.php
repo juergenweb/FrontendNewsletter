@@ -209,4 +209,27 @@ class RulesTest extends TestCase
         $this->assertSame([560, 560, 373, 300], [$width('full', 3000, 2000), $width('full', 2000, 2000), $width('full', 2000, 3000), $width('full', 300, 200)]);
         $this->assertSame([250, 150, 560], [$width('half', 2000, 3000), $width('small', 2000, 3000), $width('full', 0, 0)], 'only the full width has a limit for the height');
     }
+
+    public function testNamesWithWebAddresses(): void
+    {
+        foreach (['jetzt auf www.example.com', 'WWW .example', 'example.com', 'Gewinn auf x-y.at, los', 'https://example', 'a@b', "Max\nexample.com"] as $name) {
+            $this->assertTrue(Rules::hasWebAddress($name), $name);
+            $this->assertSame('', Rules::safeName($name), $name);
+        }
+        foreach (['' => '', 'Max' => 'Max', 'Dr. Max' => 'Dr. Max', 'Dr.Max' => 'Dr. Max', 'J.R.R.' => 'J.R.R.', "O'Neill-Müller" => "O'Neill-Müller",
+            'Sankt.Pölten' => 'Sankt. Pölten', 'Seite.Com' => 'Seite. Com', 'Seite.COM' => 'Seite. COM', 'Max jun.' => 'Max jun.'] as $name => $safe) {
+            $this->assertFalse(Rules::hasWebAddress($name), $name);
+            $this->assertSame($safe, Rules::safeName($name));
+        }
+    }
+
+    public function testVisitorNetwork(): void
+    {
+        foreach (['', '127.0.0.1', '192.168.1.5', '10.0.0.1', '::1', 'fe80::1', 'unknown'] as $ip) {
+            $this->assertSame('', Rules::visitorNetwork($ip), $ip);
+        }
+        $this->assertSame('8.8.8.8', Rules::visitorNetwork('8.8.8.8'));
+        $this->assertSame(Rules::visitorNetwork('2a02:8388:1:2::1'), Rules::visitorNetwork('2a02:8388:1:2:ffff::9'));
+        $this->assertNotSame(Rules::visitorNetwork('2a02:8388:1:2::1'), Rules::visitorNetwork('2a02:8388:1:3::1'));
+    }
 }

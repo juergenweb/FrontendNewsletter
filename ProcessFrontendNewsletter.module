@@ -49,10 +49,11 @@ class ProcessFrontendNewsletter extends Process
             'title' => __('Newsletter', __FILE__),
             'summary' => __('Write newsletters and manage the subscribers of FrontendNewsletter. Installed automatically: please install FrontendNewsletter instead of this module.', __FILE__),
             'author' => 'Jürgen Kern',
-            'version' => '1.0.0',
+            'version' => '1.2.0',
             'icon' => 'newspaper-o',
             'requires' => ['FrontendNewsletter'],
             'permission' => self::PERMISSION,
+            'permissionMethod' => 'hasAccess', // and the role
             'permissions' => [self::PERMISSION => __('Write newsletters and manage subscribers (FrontendNewsletter)', __FILE__)],
             'page' => [
                 'name' => 'frontend-newsletter',
@@ -62,8 +63,21 @@ class ProcessFrontendNewsletter extends Process
         ];
     }
 
+    /**
+     * Access to the admin page (called by ProcessWire, also for the menu)
+     * @param array $data user, page, wire, info
+     * @return bool
+     */
+    public static function hasAccess(array $data): bool
+    {
+        return $data['wire']->wire('modules')->get('FrontendNewsletter')->canUseNewsletters($data['user']);
+    }
+
     public function init(): void
     {
+        if ((string)$this->wire('page')?->process === $this->className() && !$this->module()->canUseNewsletters()) { // also before ProcessWire knows the new module info
+            throw new WirePermissionException($this->_('You have no access to the newsletters.'));
+        }
         parent::init();
         $config = $this->wire('config');
         $version = self::getModuleInfo()['version'];
@@ -115,6 +129,9 @@ class ProcessFrontendNewsletter extends Process
     public function ___execute(): string
     {
         $this->headline($this->_('Newsletter'));
+        if ($this->wire('user')->isSuperuser() && $this->module()->isHostUnchecked()) {
+            $this->warning($this->module()->getHostWarning());
+        }
         $e = fn(string $text): string => $this->wire('sanitizer')->entities($text);
         $rows = $this->module()->newsletters()->all();
         $out = $this->renderTabs('newsletters')
@@ -134,7 +151,7 @@ class ProcessFrontendNewsletter extends Process
                 '<a href="./edit/?id=' . (int)$row['id'] . '"><strong>' . $e($row['subject']) . '</strong></a>',
                 ...($lists ? [$e(implode(', ', array_intersect_key($lists, array_flip($row['list_ids'])))) ?: '–'] : []),
                 $this->newsletterBadge($row),
-                $page ? '<a href="' . $page->url . '" target="_blank">' . $e((string)$page->get('title|name')) . '</a>' : '–',
+                !$page ? '–' : ($this->module()->isPageReadable($page) ? '<a href="' . $page->url . '" target="_blank">' . $e((string)$page->get('title|name')) . '</a>' : $e($this->_('(no access to this page)'))),
                 $this->formatDate((string)($row['finished_at'] ?? $row['started_at'] ?? ($row['status'] === NewsletterRepository::STATUS_SCHEDULED ? $row['scheduled_at'] : $row['updated_at']))),
                 $row['status'] === NewsletterRepository::STATUS_SENDING ? '' : $this->actionForm('./delete/', ['id' => $row['id']], $this->_('Delete'), 'trash-o',
                     in_array($row['status'], [NewsletterRepository::STATUS_PAUSED, NewsletterRepository::STATUS_SENT], true) && $row['images_page_id'] ? $this->imagesWarning($row) : ($row['status'] === NewsletterRepository::STATUS_PAUSED

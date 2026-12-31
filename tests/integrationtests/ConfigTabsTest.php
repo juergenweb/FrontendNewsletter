@@ -25,7 +25,7 @@ class ConfigTabsTest extends TestCase
 
         $names = array_merge(...array_values($tabs));
         $this->assertSame($names, array_unique($names));
-        // the module sets these two itself
-        $this->assertSame([], array_values(array_diff(array_keys(FrontendNewsletter::getDefaultConfig()), $names, ['schemaVersion', 'secretKey'])));
+        // the module sets these itself
+        $this->assertSame([], array_values(array_diff(array_keys(FrontendNewsletter::getDefaultConfig()), $names, ['roleId', 'schemaVersion', 'secretKey'])));
     }
 }

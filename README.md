@@ -103,6 +103,17 @@ echo $form->render() . $newsletter->renderPrivacyDialog();
 - Do not make anything depend on the checkbox, e.g. the participation in a prize draw. Otherwise the consent may not be voluntary.
 - The privacy notice of the other form should mention that the data is also used for the newsletter if the box is ticked.
 
+## Protection of the form
+
+- **Registrations per IP address:** 20 per hour, can be changed in the module configuration (0: no limit). Choose a higher number for events where many people subscribe with the same connection, or if all visitors reach the website through a proxy. Addresses of the local network are not counted.
+- **Minimum time:** the registration form can be sent after 3 seconds at the earliest, can be changed in the module configuration (0: no check, empty: the value of FrontendForms). The forms for confirming, unsubscribing and changing data have no minimum time.
+- **Confirmation emails per mailbox:** 5 per day, also with variants like `name+1@example.com`. Subscribers that you add by hand are not limited.
+- **Names:** web addresses are refused, because the name is part of the confirmation email.
+- **CAPTCHA:** recommended in addition, in the settings of FrontendForms.
+- **Domains:** enter the domains of the website in `$config->httpHosts` (`site/config.php`). The module warns superusers if they are missing.
+
+Both limits store only a code (HMAC) calculated from the IP address or the email address. The sample privacy notice mentions it. If you use an own text, add a sentence about it. Change the limits with a hook: `FrontendNewsletter::isWithinLimit`.
+
 ## Welcome email
 
 Switched off by default: *Send a welcome email* in the module configuration. New subscribers then get an email at once after they have confirmed their subscription. It looks like a newsletter and has the same links at the end.
@@ -115,7 +126,7 @@ Switched off by default: *Send a welcome email* in the module configuration. New
 
 ## Logged-in users
 
-Choose the fields of the user template with the gender, the first name and the last name under *Registration > Logged-in users* in the module configuration. The form is then filled in for logged-in users, also with the email address of the account. Only fields that the form asks for are filled in and stored. The lists for the names show only text fields (Text, multi-language text). 
+Choose the fields of the user template with the gender, the first name and the last name under *Registration > Logged-in users* in the module configuration. The form is then filled in for logged-in users, also with the email address of the account. Only fields that the form asks for are filled in and stored. On pages whose template cache also applies to logged-in users, the form stays empty, because everybody gets the same copy of the page. The lists for the names show only text fields (Text, multi-language text). 
 
 For the gender there are these fields, fields with a name like `gender`, `geschlecht`, `anrede` or `salutation` come first in the list:
 
@@ -202,7 +213,14 @@ With *Edit image* you align an image left, centered or right. The text flows aro
 | `{editlink}` | personal link *Change your data*, otherwise added at the end (can be switched off in the module configuration) |
 | `{unsubscribelink}` | personal unsubscribe link, otherwise added at the end |
 
-Users without the superuser role need the permission `frontend-newsletter`.
+### Who has access
+
+Superusers and users with the role `frontendnewsletter-manager`. The module creates this role when it is installed. Give it to a user under *Access > Users*. Other roles have no access, even with the permission `frontend-newsletter`.
+
+- The role contains the permission `page-edit`, because ProcessWire needs it to choose a linked page. Users can only change pages if a template allows it for this role (*Setup > Templates > Access*).
+- Data protection requests need the permission `fnl-privacy` in addition. The settings of the module can only be changed by superusers.
+- Uninstalling the module removes the role from all users and deletes it. The users stay.
+- If a role with this name already exists, the module uses it, adds only its own permission and shows a note (add `page-edit` yourself if it is missing). Uninstalling the module then removes this permission, but not the role.
 
 ### View in browser
 
@@ -324,7 +342,7 @@ Hookable methods: `render`, `subscribe`, `subscribeOptIn`, `addSubscriber`, `del
 
 ## Data protection requests
 
-*Setup > Newsletter > Data protection requests* (superusers, and editors who also have the permission `fnl-privacy`): search an email address in all lists, also variants like `name+shop@example.com`, and
+*Setup > Newsletter > Data protection requests* (superusers, and users with the role `frontendnewsletter-manager` who also have the permission `fnl-privacy`): search an email address in all lists, also variants like `name+shop@example.com`, and
 
 - **answer** (Art. 15 GDPR): PDF with the stored data and the privacy notice, JSON (Art. 20). Download them or send both by email; you can check and change the text of the email first.
 - **delete** (Art. 17 GDPR): the data of the chosen newsletters. Only the anonymous numbers of the statistics stay.
@@ -337,15 +355,16 @@ The PDF embeds the font Liberation Sans (`assets/fonts`, SIL Open Font License).
 
 ## Data
 
-The module stores the email address, the names and the salutation (if you ask for them), the language, the chosen lists and the times of registration, confirmation and unsubscription. It does not store IP addresses. Only active subscribers are stored permanently:
+The module stores the email address, the names and the salutation (if you ask for them), the language, the chosen lists and the times of registration, confirmation and unsubscription. It does not store IP addresses, only codes calculated from them, see [Protection of the form](#protection-of-the-form). Only active subscribers are stored permanently:
 
 | Data | Deleted |
 |---|---|
 | Registration that was not confirmed | after 14 days |
 | Names and salutation after unsubscribing | at once (unless another subscription exists) |
 | Email address after unsubscribing | after 30 days |
+| Codes against misuse of the form | after one hour (IP address) or 24 hours (mailbox) |
 
-Both periods can be changed in the module configuration (1 to 365 days), but not switched off. The cron job deletes the data once a day, without a cron job LazyCron does it on page views. After the deletion the module no longer knows that somebody unsubscribed. Uninstalling the module deletes all data.
+The periods for registrations and unsubscribed addresses can be changed in the module configuration (1 to 365 days), but not switched off. The cron job deletes the data once a day, without a cron job LazyCron does it on page views. After the deletion the module no longer knows that somebody unsubscribed. Uninstalling the module deletes all data.
 
 ## Tests
 

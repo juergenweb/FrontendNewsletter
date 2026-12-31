@@ -58,6 +58,7 @@ class EditForm extends SubscribeForm
                 $language->addOption(htmlspecialchars($title, ENT_QUOTES, 'UTF-8'), (string)$id);
             }
             $language->setRule('required');
+            $language->setRule('in', array_map('strval', array_keys($languages)), true);
             $language->setDefaultValue((string)(isset($languages[$subscriber['language_id']]) ? $subscriber['language_id'] : array_key_first($languages)));
             $this->add($language);
             $this->changeable[] = $this->_('Language of the newsletter');

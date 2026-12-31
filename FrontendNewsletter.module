@@ -18,6 +18,7 @@ namespace ProcessWire;
 use FrontendNewsletter\EmailImage;
 use FrontendNewsletter\EmailTemplate;
 use FrontendNewsletter\EditForm;
+use FrontendNewsletter\LimitRepository;
 use FrontendNewsletter\LinkChecker;
 use FrontendNewsletter\LinkForm;
 use FrontendNewsletter\NewsletterCheck;
@@ -37,6 +38,7 @@ use FrontendNewsletter\SubscriberRepository;
 require_once __DIR__ . '/src/Rules.php';
 require_once __DIR__ . '/src/EmailImage.php';
 require_once __DIR__ . '/src/EmailTemplate.php';
+require_once __DIR__ . '/src/LimitRepository.php';
 require_once __DIR__ . '/src/LinkChecker.php';
 require_once __DIR__ . '/src/NewsletterCheck.php';
 require_once __DIR__ . '/src/OwnImages.php';
@@ -50,9 +52,11 @@ require_once __DIR__ . '/src/Statistics.php';
 
 class FrontendNewsletter extends WireData implements Module, ConfigurableModule
 {
-    public const SCHEMA_VERSION = 15; // raise when tables or modules are added: ready() then runs the update once
+    public const SCHEMA_VERSION = 17; // raise when tables or modules are added: ready() then runs the update once
     public const PROCESS = 'ProcessFrontendNewsletter'; // the admin module
     public const PERMISSION = 'frontend-newsletter';
+    public const ROLE = 'frontendnewsletter-manager'; // only users with this role (and superusers) may use the module in the admin
+    public const MAX_MIN_TIME = 60; // seconds
     public const PRIVACY_PERMISSION = 'fnl-privacy'; // answer data protection requests in the admin (besides the superusers)
     public const CONFIRM_PARAM = 'fnl_confirm'; // GET parameter with the token of the confirmation link
     public const UNSUBSCRIBE_PARAM = 'fnl_unsubscribe'; // GET parameter with the token of the unsubscribe link
@@ -68,12 +72,18 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
     public const CACHE_LAST_BATCH = 'FrontendNewsletter-batch';
     public const CACHE_LAST_CLEANUP = 'FrontendNewsletter-cleanup';
     public const CACHE_LAST_COUNT = 'FrontendNewsletter-count'; // day on which the active subscribers were counted
+    protected const CRON_KEY_PATTERN = '/^[A-Za-z0-9]{16,64}$/D';
     public const MAX_BATCH_SIZE = 500;
     public const MAX_BATCH_PAUSE = 5000; // milliseconds
     public const LOG = 'frontendnewsletter';
     public const MAX_DELETE_DAYS = 365; // only active subscribers are stored permanently: the periods cannot be switched off
     public const RESEND_SECONDS = 300; // a new confirmation email to the same address only after 5 minutes
 
+    public const MAX_MAILS_PER_MAILBOX = 5; // confirmation emails to the same mailbox per day, also with variants of the address
+    public const MAX_LOGGED_LINKS = 20; // links "Change your data" that do not work, per day in the log
+    public const CACHE_MAIL_TIME = 'FrontendNewsletter-mailtime'; // average milliseconds for sending a confirmation email
+
+    public const RESULT_LIMIT = 'limit'; // too many registrations from the same IP address
     public const RESULT_SENT = 'sent'; // confirmation email sent
     public const RESULT_ADDED = 'added'; // active at once
     public const RESULT_EXISTS = 'exists'; // nothing to do
@@ -85,8 +95,10 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
     protected ?OwnImages $ownImages = null;
     /** @var EmailTemplate[] name => template */
     protected array $emailTemplates = [];
+    protected string $configHook = ''; // checks the module configuration, added once
     protected ?QueueRepository $queue = null;
     protected ?SnippetRepository $snippets = null;
+    protected ?LimitRepository $limits = null;
     protected ?Statistics $statistics = null;
     protected ?\FrontendForms\Form $mailForm = null;
     protected bool $linkRendered = false; // the content of a confirmation or unsubscribe link is already on the page
@@ -117,6 +129,8 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
             'emailTemplate' => 'inherit', // email template of FrontendForms
             'buttonColor' => '', // hex color of the button, empty: the look of the button in the email template
             'nameFields' => '', // first and last name in the form: '' (no), optional or required
+            'maxRegistrations' => 20, // registrations per hour from the same IP address, 0: no limit
+            'minTime' => 3, // seconds before the registration form can be sent, 0: no check, empty: value of FrontendForms
             'askGender' => '', // salutation in the form: '' (no), optional or required
             'salutations' => '', // selection of the salutation, one per line, empty: Ms, Mr
             'notSpecified' => '', // option without a salutation, empty: Not specified
@@ -143,6 +157,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
             'batchInterval' => 15, // minutes between two batches
             'batchPause' => 200, // milliseconds between two emails of a batch
             'cronKey' => '', // secret part of the webcron URL, created when it is needed
+            'roleId' => 0, // role that the module has created: only this one is deleted on uninstall
             'schemaVersion' => 0, // version of the tables that the update steps last created
             'secretKey' => '', // signs the unsubscribe links, created on install
         ];
@@ -163,7 +178,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
             'summary' => __('Newsletter subscriptions with double opt-in, based on FrontendForms.', __FILE__),
             'author' => 'Jürgen Kern',
             'href' => 'https://github.com/juergenweb/FrontendNewsletter',
-            'version' => '1.0.0',
+            'version' => '1.2.0',
             'icon' => 'newspaper-o',
             'singular' => true,
             'autoload' => true,
@@ -293,7 +308,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
         if ($confirm !== '') {
             $hash = Rules::hashToken($confirm);
             $title = $this->_('Confirm your subscription');
-            $subscription = $this->subscribers()->findByHash($hash);
+            $subscription = $this->findConfirmation($hash);
             if (!$subscription) {
                 return $this->linkBox($title, $this->_('This link is no longer valid. Either your subscription is already confirmed or the link has expired. In that case please subscribe again.'));
             }
@@ -380,7 +395,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
     protected function logEditLink(string $token): void
     {
         $id = Rules::subscriptionIdOfToken($token);
-        if (!$id) {
+        if (!$id || !$this->isWithinLimit('log', 'edit', self::MAX_LOGGED_LINKS, 86400)) { // anybody can invent links: they must not fill the log
             return;
         }
         $subscription = $this->subscribers()->find($id);
@@ -870,6 +885,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
             . '</ul>'
             . $p($this->_('The subscription is only valid after you have confirmed it with the link in the confirmation email and the button on the page that opens (double opt-in). This prevents others from subscribing with your address.'))
             . $p($this->_('We do not record whether you open a newsletter or which links you click.'))
+            . $p($this->_('To prevent misuse of the form, we store codes calculated from your IP address and your email address for about 24 hours at most. They do not contain the addresses themselves. The legal basis is our legitimate interest in protecting the form (Art. 6 (1) (f) GDPR).'))
             . $h($this->_('3. Purpose and legal basis'))
             . $p($this->_('We use your data only to send you the newsletter and to be able to prove your consent. The legal basis is your consent according to Art. 6 (1) (a) GDPR. Giving it is voluntary.'))
             . $h($this->_('4. Recipients'))
@@ -971,7 +987,67 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
      */
     public function ___subscribe(array $data, int|array $listIds = 0): bool
     {
-        return in_array($this->register($data, (array)($listIds ?: $this->subscribers()->defaultListId()), self::RESEND_SECONDS), [self::RESULT_SENT, self::RESULT_EXISTS], true);
+        $network = PHP_SAPI === 'cli' ? '' : Rules::visitorNetwork((string)$this->wire('session')->getIP());
+        $max = max(0, (int)$this->get('maxRegistrations'));
+        if ($network !== '' && $max && !$this->isWithinLimit('ip', $network, $max, 3600)) {
+            return false; // counts every registration, so the answer says nothing about the address
+        }
+        foreach (['firstname', 'lastname'] as $name) {
+            $data[$name] = Rules::safeName((string)($data[$name] ?? ''));
+        }
+        $result = $this->register($data, (array)($listIds ?: $this->subscribers()->defaultListId()), self::RESEND_SECONDS, true);
+        if ($result === self::RESULT_EXISTS && PHP_SAPI !== 'cli') {
+            // as slow as with an email: otherwise the time would tell that the address is already subscribed
+            usleep((int)((int)$this->wire('cache')->get(self::CACHE_MAIL_TIME) * random_int(850, 1150)));
+        }
+        return in_array($result, [self::RESULT_SENT, self::RESULT_EXISTS], true);
+    }
+
+    public function limits(): LimitRepository
+    {
+        return $this->limits ??= new LimitRepository($this->wire('database'));
+    }
+
+    /**
+     * Count something that must not happen too often
+     * @param string $type ip, mailbox or log
+     * @param string $value only a code calculated from it is stored
+     * @param int $max
+     * @param int $seconds
+     * @return bool false if the limit is exceeded
+     */
+    public function ___isWithinLimit(string $type, string $value, int $max, int $seconds): bool
+    {
+        try {
+            return $this->limits()->take($this->limitCode($type, $value), $max, $seconds);
+        } catch (\PDOException $e) { // new files, but the tables are not updated yet
+            return true;
+        }
+    }
+
+    protected function giveBackLimit(string $type, string $value): void
+    {
+        try {
+            $this->limits()->giveBack($this->limitCode($type, $value));
+        } catch (\PDOException $e) { // see isWithinLimit()
+        }
+    }
+
+    protected function limitCode(string $type, string $value): string
+    {
+        return hash_hmac('sha256', 'limit:' . $type . ':' . $value, $this->getSecretKey());
+    }
+
+    /**
+     * The pending subscription of a confirmation link. The link ends with the period of the module configuration, also
+     * if the daily deletion has not run yet.
+     * @param string $confirmHash
+     * @return array|null
+     */
+    protected function findConfirmation(string $confirmHash): ?array
+    {
+        $subscription = $this->subscribers()->findByHash($confirmHash);
+        return $subscription && strtotime((string)$subscription['requested_at']) >= time() - $this->getDeleteDays('pendingDays') * 86400 ? $subscription : null;
     }
 
     /**
@@ -1016,22 +1092,33 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
      * @param array $data
      * @param array $listIds
      * @param int $resendSeconds
+     * @param bool $limited not more than MAX_MAILS_PER_MAILBOX emails
      * @return string RESULT_ constant
      */
-    protected function register(array $data, array $listIds, int $resendSeconds): string
+    protected function register(array $data, array $listIds, int $resendSeconds, bool $limited = false): string
     {
         $data = $this->checkSubscriber($data, $listIds);
         if (!$data) {
             return self::RESULT_INVALID;
         }
+        $mailbox = Rules::emailKey($data['email']);
+        if ($limited && !$this->isWithinLimit('mailbox', $mailbox, self::MAX_MAILS_PER_MAILBOX, 86400)) {
+            return self::RESULT_EXISTS; // nothing is stored or sent, the visitor sees the usual message
+        }
         [$token, $hash] = Rules::createToken();
         $subscription = $this->subscribers()->register($listIds, $data, $hash, $resendSeconds);
         if (!$subscription) {
+            $limited && $this->giveBackLimit('mailbox', $mailbox); // only emails count
             return self::RESULT_EXISTS;
         }
+        $start = hrtime(true);
         if ($this->inLanguage((int)$data['language_id'], fn(): bool => $this->sendConfirmationMail($subscription, $this->linkUrl(self::CONFIRM_PARAM, $token) . self::LINK_ANCHOR))) {
+            $time = min(5000, (int)((hrtime(true) - $start) / 1e6));
+            $before = (int)$this->wire('cache')->get(self::CACHE_MAIL_TIME);
+            $this->wire('cache')->save(self::CACHE_MAIL_TIME, $before ? (int)round(0.7 * $before + 0.3 * $time) : $time, WireCache::expireNever);
             return self::RESULT_SENT;
         }
+        $limited && $this->giveBackLimit('mailbox', $mailbox);
         $this->subscribers()->allowResend($hash);
         $this->wire('log')->save(self::LOG, sprintf('Subscription %d: the confirmation email could not be sent.', $subscription['id']));
         return self::RESULT_FAILED;
@@ -1084,9 +1171,12 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
      */
     public function ___confirmSubscription(string $confirmHash): bool
     {
-        $subscription = $this->get('welcomeMail') ? $this->subscribers()->findByHash($confirmHash) : null;
+        $subscription = $this->findConfirmation($confirmHash);
+        if (!$subscription) {
+            return false;
+        }
         // no welcome for somebody who only adds another list
-        $new = $subscription && !$this->subscribers()->subscriptionsOf((int)$subscription['subscriber_id'], true);
+        $new = $this->get('welcomeMail') && !$this->subscribers()->subscriptionsOf((int)$subscription['subscriber_id'], true);
         $confirmed = $this->subscribers()->confirm($confirmHash);
         if ($confirmed && $new) {
             try {
@@ -1197,7 +1287,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
     protected function linkUrl(string $param, string $token): string
     {
         $page = $this->wire('pages')->get((int)$this->get('newsletterPage') ?: 1);
-        if (!$page->id || $page->isUnpublished() || $page->isTrash()) {
+        if (!$this->isPageForVisitors($page)) {
             $page = $this->wire('pages')->get(1);
         }
         return $page->httpUrl . '?' . $param . '=' . $token;
@@ -1781,19 +1871,19 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
     protected function hookImagesEditable(HookEvent $event): void
     {
         $user = $this->wire('user');
-        if (!$event->return && $this->ownImages()->isOwn($event->object) && $user->hasPermission(self::PERMISSION) && $user->hasPermission('page-edit')) {
+        if (!$event->return && $this->ownImages()->isOwn($event->object) && $this->canUseNewsletters($user) && $user->hasPermission('page-edit')) {
             $event->return = true;
         }
     }
 
     /** May the current user see this page? */
-    protected function isPageReadable(Page $page): bool
+    public function isPageReadable(Page $page): bool
     {
         if ($page instanceof RepeaterPage) { // the page that contains the repeater decides
             return !$page->isUnpublished() && $this->isPageReadable($page->getForPageRoot());
         }
         if ($this->ownImages()->isOwn($page)) {
-            return $this->wire('user')->hasPermission(self::PERMISSION);
+            return $this->canUseNewsletters();
         }
         return $page->id && ($page->viewable() || $page->editable());
     }
@@ -1992,6 +2082,20 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
         }
     }
 
+    /**
+     * Without $config->httpHosts ProcessWire takes the domain from the request: somebody else could then put a wrong
+     * domain into the links of the emails
+     */
+    public function isHostUnchecked(): bool
+    {
+        return !array_filter((array)$this->wire('config')->httpHosts);
+    }
+
+    public function getHostWarning(): string
+    {
+        return $this->_('Please enter the domains of this website in site/config.php: $config->httpHosts. Without them, others could put a wrong domain into the links of the confirmation emails.');
+    }
+
     // ------------------------------------------------------------------ sender
 
     /**
@@ -2017,7 +2121,72 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
     public function canHandlePrivacyRequests(?User $user = null): bool
     {
         $user ??= $this->wire('user');
-        return $user->isSuperuser() || ($user->hasPermission(self::PERMISSION) && $user->hasPermission(self::PRIVACY_PERMISSION));
+        return $user->isSuperuser() || ($this->canUseNewsletters($user) && $user->hasPermission(self::PRIVACY_PERMISSION));
+    }
+
+    /**
+     * Seconds that have to pass before the registration form can be sent
+     * @return int|null null: the value of FrontendForms applies
+     */
+    public function getMinTime(): ?int
+    {
+        $value = $this->get('minTime');
+        return is_numeric($value) ? min(self::MAX_MIN_TIME, max(0, (int)$value)) : null;
+    }
+
+    /**
+     * May this user write newsletters and manage subscribers in the admin? Superusers, and users with the role
+     * frontendnewsletter-manager. The permission alone, given to another role, is not enough.
+     * @param User|null $user default: the current user
+     * @return bool
+     */
+    public function canUseNewsletters(?User $user = null): bool
+    {
+        $user ??= $this->wire('user');
+        return $user->isSuperuser() || ($user->hasRole(self::ROLE) && $user->hasPermission(self::PERMISSION));
+    }
+
+    /**
+     * Create the role of the newsletter editors (install and first update to this version)
+     * @param bool $update
+     * @return void
+     */
+    protected function installRole(bool $update): void
+    {
+        $roles = $this->wire('roles');
+        $permissions = $this->wire('permissions');
+        if (!$permissions->get(self::PERMISSION)->id) { // the admin page is installed later and creates it only if it is missing
+            $permission = $permissions->add(self::PERMISSION);
+            $permission->title = $this->_('Write newsletters and manage subscribers (FrontendNewsletter)');
+            $permissions->save($permission);
+        }
+        $role = $roles->get(self::ROLE);
+        $names = [self::PERMISSION];
+        if ($role->id) {
+            $this->warning(sprintf($this->_('The role %s already exists: its users now have access to the newsletters and subscribers. It stays when the module is uninstalled.'), self::ROLE));
+        } else {
+            $role = $roles->add(self::ROLE);
+            array_push($names, 'page-view', 'page-edit'); // page-edit: only to choose pages, it allows no changes without the access settings of a template
+            $this->set('roleId', $role->id);
+            $this->wire('modules')->saveConfig($this, 'roleId', $role->id);
+        }
+        $role->of(false);
+        foreach ($names as $name) {
+            $role->addPermission($name);
+        }
+        $roles->save($role);
+        if (!$update) {
+            return;
+        }
+        $others = [];
+        foreach ($roles as $other) {
+            if ($other->id !== $role->id && $other->id !== $this->wire('config')->superUserRolePageID && $other->hasPermission(self::PERMISSION)) {
+                $others[] = $other->name;
+            }
+        }
+        if ($others) {
+            $this->warning(sprintf($this->_('Access to the newsletters now needs the role %1$s. Users of these roles have no access any more: %2$s. Give them the new role in addition.'), self::ROLE, implode(', ', $others)));
+        }
     }
 
     /**
@@ -2277,6 +2446,16 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
     }
 
     // ------------------------------------------------------------------ salutation and logged-in users
+
+    /**
+     * Does ProcessWire store the current page for logged-in users too? All visitors get the same copy of it, so it must
+     * not contain the data of one of them.
+     */
+    public function isPageCachedForUsers(): bool
+    {
+        $template = $this->wire('page')?->template;
+        return $template && (int)$template->cache_time > 0 && $template->useCacheForUsers;
+    }
 
     /**
      * Salutation for the emails in the current language
@@ -2576,7 +2755,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
 
         $page = $this->getLinkedPage($newsletter);
         if ($page && !$page->isPublic()) {
-            $add(NewsletterCheck::WARNING, sprintf($this->_('The page "%s" is not public. The button to it is left out until visitors can open the page.'), $page->get('title|name')));
+            $add(NewsletterCheck::WARNING, sprintf($this->_('The page "%s" is not public. The button to it is left out until visitors can open the page.'), $this->isPageReadable($page) ? $page->get('title|name') : $page->id));
         }
         foreach ($this->checkTranslations($newsletter) as $text) {
             $add(NewsletterCheck::WARNING, $text);
@@ -3016,12 +3195,12 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
 
     public function getBatchSize(): int
     {
-        return min(self::MAX_BATCH_SIZE, max(1, (int)$this->get('batchSize')));
+        return min(self::MAX_BATCH_SIZE, max(1, (int)$this->get('batchSize') ?: self::getDefaultConfig()['batchSize']));
     }
 
     public function getBatchInterval(): int
     {
-        return max(1, (int)$this->get('batchInterval'));
+        return max(1, (int)$this->get('batchInterval') ?: self::getDefaultConfig()['batchInterval']);
     }
 
     // ------------------------------------------------------------------ cron job
@@ -3050,6 +3229,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
         if ((int)$this->get('schemaVersion') < self::SCHEMA_VERSION) {
             return $result; // new files, but the update has not run yet
         }
+        $this->limits()->deleteExpired($now);
         $cache = $this->wire('cache');
         if ($now - (int)$cache->get(self::CACHE_LAST_CLEANUP) >= 86400) {
             $cache->save(self::CACHE_LAST_CLEANUP, $now, WireCache::expireNever);
@@ -3147,6 +3327,9 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
     {
         $modules = $this->wire('modules');
 
+        if ($this->isHostUnchecked()) {
+            $this->warning($this->getHostWarning());
+        }
         $tabs = $this->addConfigTabs($inputfields);
 
         // ---- registration
@@ -3159,6 +3342,32 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
         $f->icon = 'code';
         $f->value = '<p>' . $this->wire('sanitizer')->entities($this->_('Add this line to a template file:')) . '</p>'
             . '<pre>&lt;?= $modules->get(\'FrontendNewsletter\')->render() ?&gt;</pre>';
+        $fs->add($f);
+
+        /** @var InputfieldInteger $f */
+        $f = $modules->get('InputfieldInteger');
+        $f->attr('name', 'maxRegistrations');
+        $f->label = $this->_('Registrations per hour from the same IP address');
+        $f->description = $this->_('Protects against programs that enter many addresses. 0: no limit.');
+        $f->notes = $this->_('Choose a higher number if many people subscribe with the same internet connection, for example at an event, or if all visitors reach the website through a proxy. A CAPTCHA (settings of FrontendForms) protects in addition.');
+        $f->icon = 'shield';
+        $f->min = 0;
+        $f->max = 10000;
+        $f->attr('value', max(0, (int)$this->get('maxRegistrations')));
+        $f->collapsed = Inputfield::collapsedYes;
+        $fs->add($f);
+
+        /** @var InputfieldInteger $f */
+        $f = $modules->get('InputfieldInteger');
+        $f->attr('name', 'minTime');
+        $f->label = $this->_('Minimum time until the form is sent (seconds)');
+        $f->description = $this->_('Whoever sends the registration form faster is treated as a spam bot and has to wait for a moment.');
+        $f->notes = sprintf($this->_('Empty: the value of FrontendForms applies (currently %d). 0: no check. Only for the registration form: the forms for confirming, unsubscribing and changing data never have a minimum time.'), (int)($this->wire('modules')->getConfig('FrontendForms', 'input_minTime') ?? 0));
+        $f->icon = 'clock-o';
+        $f->min = 0;
+        $f->max = self::MAX_MIN_TIME;
+        $f->attr('zeroNotEmpty', 1);
+        $f->attr('value', $this->getMinTime() ?? '');
         $fs->add($f);
 
         /** @var InputfieldRadios $f */
@@ -3315,7 +3524,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
         $f->notes = $this->_('Example: #2a6ebb. The text becomes white or dark, whichever is easier to read.');
         $f->icon = 'paint-brush';
         $f->attr('placeholder', '#');
-        $f->attr('pattern', '#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})');
+        $f->attr('pattern', '#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})');
         $f->attr('value', (string)$this->get('buttonColor'));
         $fs->add($f);
 
@@ -3355,7 +3564,9 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
             $f->notes = $this->_('Empty: the text of the module.');
             $fs->add($f);
         }
-        $this->addHookAfter('InputfieldTextarea::processInput', $this, 'hookCheckConfirmBody');
+        if (!$this->configHook) {
+            $this->configHook = (string)$this->addHookAfter('Inputfield::processInput', $this, 'hookCheckConfig', ['priority' => 200]);
+        }
         $this->addWelcomeInputfields($tabs['welcome']);
         $this->addSendingInputfields($tabs['sending']);
     }
@@ -3414,6 +3625,7 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
             $f->icon = $icon;
             $f->min = $min;
             $f->max = $max;
+            $f->required = true;
             $f->attr('value', $value);
             $f->columnWidth = 33;
             $fs->add($f);
@@ -3665,28 +3877,125 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
 
 
     /**
-     * Without the link nobody could confirm: an own text needs the placeholder
+     * Check the settings after the form was sent. Wrong values are not saved, the setting keeps its value.
+     * The languages have been processed before (LanguageSupport adds its hook earlier).
      * @param HookEvent $event
      * @return void
      */
-    protected function hookCheckConfirmBody(HookEvent $event): void
+    protected function hookCheckConfig(HookEvent $event): void
     {
+        /** @var Inputfield $field */
         $field = $event->object;
-        if ($field->attr('name') !== 'confirmBody') {
-            return;
+        $name = (string)$field->attr('name');
+        $value = trim((string)(is_scalar($field->attr('value')) ? $field->attr('value') : ''));
+        $reject = function (string $message, mixed $before) use ($field): void {
+            $field->getErrors(true); // not also the general message of ProcessWire
+            $field->attr('value', $before);
+            $field->error($message);
+        };
+        switch ($name) {
+            case 'cronKey': // empty: a new key is created
+                if ($value !== '' && !preg_match(self::CRON_KEY_PATTERN, $value)) {
+                    $before = (string)$this->get('cronKey');
+                    preg_match(self::CRON_KEY_PATTERN, $before)
+                        ? $reject($this->_('The key needs 16 to 64 letters and digits (no umlauts, spaces or special characters). The previous key still applies.'), $before)
+                        : $reject($this->_('The key needs 16 to 64 letters and digits (no umlauts, spaces or special characters). A new key was created: change the webcron URL.'), '');
+                }
+                break;
+            case 'buttonColor':
+                $color = '#' . ltrim($value, '#');
+                if ($value !== '' && preg_match('/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i', $color)) {
+                    $field->attr('value', $color);
+                } elseif ($value !== '') {
+                    $before = (string)$this->get('buttonColor');
+                    $reject($this->_('Please enter the color as a hex value, for example #2a6ebb. The previous setting stays.'), preg_match('/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i', $before) ? $before : '');
+                }
+                break;
+            case 'batchSize':
+            case 'batchPause':
+                if ($value === '') {
+                    $before = $this->get($name);
+                    $reject($this->_('Please enter a number. The previous setting stays.'), is_numeric($before) ? (int)$before : self::getDefaultConfig()[$name]);
+                }
+                break;
+            case 'newsletterPage':
+                if ((int)$value && !$this->isPageForVisitors($this->wire('pages')->get((int)$value))) {
+                    $before = (int)$this->get('newsletterPage');
+                    $reject($this->_('Visitors cannot open this page, so the links in the emails would not work. The previous setting stays.'),
+                        $before && $this->isPageForVisitors($this->wire('pages')->get($before)) ? $before : 0);
+                }
+                break;
+            case 'confirmBody':
+                $texts = array_filter($this->getLanguageValues($field), fn(string $text): bool => trim($text) !== '' && !str_contains($text, '{confirmlink}'));
+                if ($texts) {
+                    $field->error($this->_('The placeholder {confirmlink} is missing. Until it is added, the text of the module is sent.'));
+                }
+                $this->warnUnknownPlaceholders($field, ['confirmlink', 'lists', 'gender', 'firstname', 'lastname', 'email']);
+                break;
+            case 'confirmSubject':
+                $this->warnUnknownPlaceholders($field, ['lists', 'gender', 'firstname', 'lastname', 'email']);
+                break;
+            case 'welcomeSubject':
+            case 'welcomeBody':
+                $this->warnUnknownPlaceholders($field, ['gender', 'firstname', 'lastname', 'email', ...array_keys($this->getWelcomePlaceholders())]);
+                break;
+            case 'privacyTemplate':
+                $this->warnUnknownPlaceholders($field, array_keys($this->getPrivacyPlaceholders()));
+                break;
+            case 'privacyNoticePage': // the last of the fields for the notice, the others are processed
+                $page = (int)$value ? $this->wire('pages')->get((int)$value) : null;
+                if ($page && $page->id && $page->isPublic()) {
+                    break; // the generated notice is not used
+                }
+                if ($page) {
+                    $field->warning($this->_('Visitors cannot open the page with the privacy notice. Until it is public, the text of the module is shown.'));
+                }
+                $notice = $field->getParent();
+                $own = (string)$notice?->getChildByName('privacyTemplate')?->attr('value');
+                $forms = $this->wire('modules')->get('FrontendForms');
+                if (trim((string)$notice?->getChildByName('operator')?->attr('value')) === '' && (!Rules::hasText($own) || str_contains($own, '{operator'))
+                    && (!method_exists($forms, 'getPrivacyContact') || trim((string)$forms->getPrivacyContact('operator')) === '')) {
+                    $field->warning($this->_('The privacy notice does not name the operator of the website: enter the operator here or in FrontendForms.'));
+                }
         }
-        $texts = [(string)$field->attr('value')];
-        foreach ($this->wire('languages') ?: [] as $language) {
+    }
+
+    /**
+     * Texts of a setting in all languages
+     * @param Inputfield $field
+     * @return string[] title of the language ('' for the default language) => text
+     */
+    protected function getLanguageValues(Inputfield $field): array
+    {
+        $texts = ['' => (string)$field->attr('value')];
+        foreach ($field->getSetting('useLanguages') ? $this->wire('languages') ?: [] : [] as $language) {
             if (!$language->isDefault()) {
-                $texts[] = (string)$field->get('value' . $language->id);
+                $texts[(string)$language->get('title|name')] = (string)$field->get('value' . $language->id);
             }
         }
-        foreach ($texts as $text) {
-            if (trim($text) !== '' && !str_contains($text, '{confirmlink}')) {
-                $field->error($this->_('The placeholder {confirmlink} is missing. Until it is added, the text of the module is sent.'));
-                return;
+        return $texts;
+    }
+
+    /**
+     * Mistyped placeholders stay in the text as they are: only a note, the text is saved
+     * @param Inputfield $field
+     * @param string[] $known names without braces
+     * @return void
+     */
+    protected function warnUnknownPlaceholders(Inputfield $field, array $known): void
+    {
+        foreach ($this->getLanguageValues($field) as $language => $text) {
+            $unknown = NewsletterCheck::unknownPlaceholders($text, $known);
+            if ($unknown) {
+                $field->warning(sprintf($this->_('%1$s: unknown placeholder %2$s'), $field->label . ($language !== '' ? ' (' . $language . ')' : ''), implode(', ', $unknown)));
             }
         }
+    }
+
+    /** Can somebody who is not logged in open this page? */
+    protected function isPageForVisitors(Page $page): bool
+    {
+        return $page->id && $page->isPublic() && !$page->isTrash() && $page->template->filenameExists(); // viewable() depends on the current user
     }
 
     /**
@@ -3725,8 +4034,12 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
         if ((int)$this->get('schemaVersion') > 0 && (int)$this->get('schemaVersion') < 12) {
             $this->statistics()->fillFromExistingData();
         }
+        $this->limits()->createTable((string)$config->dbEngine ?: 'InnoDB', (string)$config->dbCharset ?: 'utf8mb4');
         $this->ownImages()->install($this->_('Images of newsletters'));
         $this->installPrivacyPermission();
+        if ((int)$this->get('schemaVersion') < 17) { // not again: a superuser may have changed or deleted the role
+            $this->installRole((int)$this->get('schemaVersion') > 0);
+        }
         $this->set('schemaVersion', self::SCHEMA_VERSION);
         $this->wire('modules')->saveConfig($this, 'schemaVersion', self::SCHEMA_VERSION);
     }
@@ -3750,15 +4063,24 @@ class FrontendNewsletter extends WireData implements Module, ConfigurableModule
         $this->ownImages()->uninstall();
         $this->queue()->dropTable();
         $this->snippets()->dropTable();
+        $this->limits()->dropTable();
         $this->statistics()->dropTable();
         $this->newsletters()->dropTable();
-        foreach ([self::CACHE_HEARTBEAT, self::CACHE_LAST_BATCH, self::CACHE_LAST_CLEANUP, self::CACHE_LAST_COUNT] as $name) {
+        foreach ([self::CACHE_HEARTBEAT, self::CACHE_LAST_BATCH, self::CACHE_LAST_CLEANUP, self::CACHE_LAST_COUNT, self::CACHE_MAIL_TIME] as $name) {
             $this->wire('cache')->delete($name);
         }
         $this->subscribers()->dropTables();
         $permission = $this->wire('permissions')->get(self::PRIVACY_PERMISSION);
         if ($permission && $permission->id) {
             $this->wire('permissions')->delete($permission);
+        }
+        $role = $this->wire('roles')->get(self::ROLE);
+        if ($role->id && $role->id === (int)$this->get('roleId')) { // the users stay, they only lose the role
+            $this->wire('roles')->delete($role);
+        } elseif ($role->id && $role->hasPermission(self::PERMISSION)) { // not created by the module: only the own permission
+            $role->of(false);
+            $role->removePermission(self::PERMISSION);
+            $this->wire('roles')->save($role);
         }
     }
 }

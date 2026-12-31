@@ -32,7 +32,7 @@ $suffixes = [''];
 foreach ($wire->languages ?: [] as $language) {
     $suffixes[] = '__' . $language->id;
 }
-$keep = ['schemaVersion' => 0, 'secretKey' => 0, 'cronKey' => 0];
+$keep = ['roleId' => 0, 'schemaVersion' => 0, 'secretKey' => 0, 'cronKey' => 0];
 foreach (array_diff_key(\ProcessWire\FrontendNewsletter::getDefaultConfig(), $keep) as $name => $value) {
     foreach ($suffixes as $suffix) {
         $module->set($name . $suffix, $suffix === '' ? $value : '');
@@ -65,5 +65,13 @@ register_shutdown_function(function () use ($wire, $table, $statistics): void {
     $query = $wire->database->prepare("INSERT INTO `$table` (`day`, `list_id`, `metric`, `number`) VALUES (?, ?, ?, ?)");
     foreach ($statistics as $row) {
         $query->execute($row);
+    }
+});
+
+// the tests register more often than visitors: no limits, except in ProtectionTest
+$wire->addHookBefore('FrontendNewsletter::isWithinLimit', function (\ProcessWire\HookEvent $event): void {
+    if (empty($GLOBALS['fnlTestLimits'])) {
+        $event->replace = true;
+        $event->return = true;
     }
 });

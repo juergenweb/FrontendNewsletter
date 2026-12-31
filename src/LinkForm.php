@@ -51,6 +51,7 @@ class LinkForm extends Form
             }
             $field->setDefaultValue(array_map('strval', $checked));
             $field->setRule('required')->setCustomMessage($this->_('Please choose at least one newsletter.'));
+            $field->setRule('subset', array_map('strval', array_keys($options)));
             $this->add($field);
         }
 

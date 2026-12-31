@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+- Setting for the minimum time until the registration form is sent. The default is 3 seconds, before that the value of FrontendForms applied. Leave the field empty to use that value again.
+
+## 1.1.0
+
+### Added
+- Role `frontendnewsletter-manager`: only superusers and users with this role have access to the newsletters in the admin. The module creates the role on install and update and deletes it on uninstall.
+
+### Changed
+- The permission `frontend-newsletter` in another role is not enough any more. After the update a note names the roles that lose access.
+
+## 1.0.2
+
+Security update. The first visit of a superuser in the admin adds a new table to the database.
+
+### Added
+- Limits for the registration form: 20 registrations per hour from the same IP address (new setting) and 5 confirmation emails per day to the same mailbox, also with variants of the address. Only codes calculated from the addresses are stored, for 24 hours at most. The sample privacy notice mentions them: please add this to an own text.
+- Warning for superusers if `$config->httpHosts` is empty.
+
+### Changed
+- Names with a web address are refused.
+- The form is not filled in with the data of logged-in users on pages that ProcessWire caches for them.
+- The answer of the form takes as long for known addresses as for new ones.
+- Confirmation links end exactly with the period of the module configuration, also if the daily deletion has not run yet.
+- The list of newsletters shows the title of a linked page only to users who may see the page.
+- Links "Change your data" that do not work are written to the log at most 20 times per day.
+
+## 1.0.1
+
+### Changed
+- The forms check salutation, language and newsletters with the validators `in` and `subset` of FrontendForms: a value that the form does not offer now leads to an error message instead of being ignored.
+- The module configuration does not save wrong values any more: key of the webcron URL, color of the button, pages that visitors cannot open for the links in the emails, empty numbers for the batches. The setting keeps its value.
+- The module configuration warns of unknown placeholders in own texts, of a privacy page that is not public and of a missing operator in the privacy notice.
+
 ## 1.0.0
 
 First release.

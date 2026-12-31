@@ -11,6 +11,9 @@
         "d62fc8ebe5c022a1f24ce951b5c735f1": {
             "text": "Newsletter schreiben und Abonnenten verwalten (FrontendNewsletter)"
         },
+        "dbaf832ed76c93d9691ebc3a4b37b1d0": {
+            "text": "Du hast keinen Zugriff auf die Newsletter."
+        },
         "5e91a5a4a46d23ecdcd8de220104499c": {
             "text": "%1$s (%2$d aktiv)"
         },
@@ -34,6 +37,9 @@
         },
         "44749712dbec183e983dcd78a7736c41": {
             "text": "Datum"
+        },
+        "7649df5f33e4272fc0856ea28cf3cec2": {
+            "text": "(kein Zugriff auf diese Seite)"
         },
         "f2a6c498fb90ee345d997f888fce3b18": {
             "text": "Löschen"
